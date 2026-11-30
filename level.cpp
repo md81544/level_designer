@@ -58,6 +58,11 @@ const QColor SELECTED_COLOUR { Qt::white };
 // Sizes of items, for hit testing and selection (workspace units)
 constexpr double SHIP_RADIUS = 20.0;
 constexpr double FUEL_RADIUS = 10.0;
+// Standard ricochet objects (see placeRicochetObject()) are an octagon a
+// third of the ship's width (24) across, ricocheting upwards at this speed
+constexpr double RICOCHET_OBJECT_RADIUS = 4.0;
+constexpr unsigned RICOCHET_OBJECT_SIDES = 8;
+constexpr double DEFAULT_RICOCHET_SPEED = 1.0;
 constexpr double EXIT_HALF_WIDTH = 32.0;
 constexpr double EXIT_HALF_HEIGHT = 14.0;
 // How near (in pixels) the mouse must be to a vertex to pick it
@@ -843,6 +848,9 @@ void Level::leftClicked(QPointF w, float zoomLevel, bool extendSelection, bool s
         case Mode::START:
             placeShip(w);
             break;
+        case Mode::RICOCHET:
+            placeRicochetObject(w);
+            break;
         case Mode::EXIT:
             placeExit(w);
             break;
@@ -932,6 +940,42 @@ void Level::addFuel(QPointF w)
 {
     checkpoint();
     m_fuelObjects.push_back({ static_cast<unsigned>(w.x()), static_cast<unsigned>(w.y()) });
+}
+
+void Level::placeRicochetObject(QPointF w)
+{
+    // Kept wholly on the map
+    const double centreX = std::clamp(
+        std::round(w.x()), RICOCHET_OBJECT_RADIUS, MAP_SIZE - RICOCHET_OBJECT_RADIUS);
+    const double centreY = std::clamp(
+        std::round(w.y()), RICOCHET_OBJECT_RADIUS, MAP_SIZE - RICOCHET_OBJECT_RADIUS);
+    std::vector<QPoint> points;
+    for (unsigned i = 0; i < RICOCHET_OBJECT_SIDES; ++i) {
+        const double angle = 2 * std::numbers::pi * i / RICOCHET_OBJECT_SIDES;
+        points.emplace_back(
+            static_cast<int>(std::lround(centreX + RICOCHET_OBJECT_RADIUS * std::cos(angle))),
+            static_cast<int>(std::lround(centreY + RICOCHET_OBJECT_RADIUS * std::sin(angle))));
+    }
+
+    checkpoint();
+    SpecialObject m;
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        const QPoint& a = points[i];
+        const QPoint& b = points[(i + 1) % points.size()];
+        m.lines.push_back({ static_cast<unsigned>(a.x()),
+                            static_cast<unsigned>(a.y()),
+                            static_cast<unsigned>(b.x()),
+                            static_cast<unsigned>(b.y()),
+                            255,
+                            172,
+                            163 });
+    }
+    m.ricochets = true;
+    m.ricochetSpeed = DEFAULT_RICOCHET_SPEED;
+    m_specialObjects.push_back(m);
+    changeMode(Mode::EDIT);
+    clearSelection();
+    m_selectedSpecialObjects.insert(m_specialObjects.size() - 1);
 }
 
 bool Level::isDrawing() const

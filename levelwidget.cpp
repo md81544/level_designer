@@ -588,6 +588,7 @@ void LevelWidget::showContextMenu(QPointF pos)
     menu.addAction("Place Start Position Here", [&] { m_level.placeShip(mapPos); });
     menu.addAction("Place Exit Here", [&] { m_level.placeExit(mapPos); });
     menu.addAction("Add Fuel Here", [&] { m_level.addFuel(mapPos); });
+    menu.addAction("Add Ricochet Object Here", [&] { m_level.placeRicochetObject(mapPos); });
     if (!m_contextMenuActions.isEmpty()) {
         menu.addSeparator();
         menu.addActions(m_contextMenuActions);

@@ -396,6 +396,37 @@ TEST_CASE("A special object can ricochet, replacing other motion, and its direct
     CHECK_FALSE(levelformat::read(file.path()).specialObjects[0].ricochet.has_value());
 }
 
+TEST_CASE("A standard ricochet object can be placed with a click, and edited like any other")
+{
+    Level level;
+    level.changeMode(Mode::RICOCHET);
+    level.leftClicked({ 400, 500 }, 1.f, false, false);
+    CHECK(level.mode() == Mode::EDIT);
+    auto object = level.selectedSpecialObject();
+    REQUIRE(object.has_value());
+    CHECK(object->ricochets);
+    CHECK(object->ricochetSpeed > 0);
+    CHECK(object->lines.size() == 8);
+    // A third of the ship's width (24) across, centred where clicked
+    CHECK(level.selectionBounds() == QRectF(396, 496, 8, 8));
+
+    SpecialObject motion = *object;
+    motion.ricochetAngle = 45;
+    motion.ricochetSpeed = 3;
+    level.setSelectedSpecialObjectMotion(motion);
+
+    // Kept on the map
+    level.placeRicochetObject({ 1, Level::MAP_SIZE });
+    CHECK(level.selectionBounds() == QRectF(0, Level::MAP_SIZE - 8, 8, 8));
+
+    TempFile file("ricochet_placed.lvl");
+    level.save(file.path());
+    const auto saved = levelformat::read(file.path());
+    REQUIRE(saved.specialObjects.size() == 2);
+    CHECK(saved.specialObjects[0].ricochet == levelformat::Ricochet { 45, 3, 0 });
+    CHECK(saved.specialObjects[1].ricochet.has_value());
+}
+
 TEST_CASE("Selected lines can be made decorations and back again")
 {
     TempFile square("convert_square.lvl");

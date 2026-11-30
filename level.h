@@ -26,6 +26,7 @@ enum class Mode {
     START,
     FUEL,
     SPECIAL, // special objects (which can move, spin and/or have gravity)
+    RICOCHET, // clicking places a standard ricochet object (see placeRicochetObject())
     POLYGON_CENTRE,
     POLYGON_RADIUS
 };
@@ -161,6 +162,11 @@ public:
     void placeShip(QPointF pos);
     void placeExit(QPointF pos);
     void addFuel(QPointF pos);
+    // Adds a standard ricochet object (e.g. a rock) centred on pos: a small
+    // octagon, a third of the ship's width across, which ricochets. It's an
+    // ordinary special object, so its motion can then be edited. Like placing
+    // the ship, this switches to EDIT mode and selects it.
+    void placeRicochetObject(QPointF pos);
 
     // Selection (in EDIT mode). Any number of lines, special objects and fuel,
     // the exit and the ship can be selected.

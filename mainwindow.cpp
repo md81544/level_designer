@@ -63,6 +63,8 @@ QString modeName(Mode mode)
             return "Fuel";
         case Mode::SPECIAL:
             return "Special Object";
+        case Mode::RICOCHET:
+            return "Ricochet Object";
         case Mode::POLYGON_CENTRE:
         case Mode::POLYGON_RADIUS:
             return "Polygon";
@@ -93,6 +95,9 @@ QString modeHint(Mode mode)
             return "Click to place the exit; it's then selected, so it can be moved.";
         case Mode::FUEL:
             return "Click to place fuel; click existing fuel to remove it.";
+        case Mode::RICOCHET:
+            return "Click to place a ricochet object; it's then selected, so its direction and "
+                   "speed can be set with Special Object Properties.";
         case Mode::POLYGON_CENTRE:
             return "Click to place the polygon's centre.";
         case Mode::POLYGON_RADIUS:
@@ -221,6 +226,7 @@ void MainWindow::createMenus()
     addMode(insertMenu, "&Breakable Line", QKeySequence(Qt::SHIFT | Qt::Key_B), Mode::BREAKABLE);
     addMode(insertMenu, "&Decoration", QKeySequence(Qt::SHIFT | Qt::Key_D), Mode::DECORATION);
     addMode(insertMenu, "Special &Object", QKeySequence(Qt::SHIFT | Qt::Key_V), Mode::SPECIAL);
+    addMode(insertMenu, "&Ricochet Object", QKeySequence(Qt::SHIFT | Qt::Key_R), Mode::RICOCHET);
     // Polygon asks for the number of sides first, so isn't a plain mode change
     QAction* polygonAction = add(
         insertMenu,
@@ -286,6 +292,7 @@ void MainWindow::createMenus()
           m_modeActions.at(Mode::BREAKABLE),
           m_modeActions.at(Mode::DECORATION),
           m_modeActions.at(Mode::SPECIAL),
+          m_modeActions.at(Mode::RICOCHET),
           m_modeActions.at(Mode::POLYGON_CENTRE),
           separator(),
           m_modeActions.at(Mode::FUEL),
