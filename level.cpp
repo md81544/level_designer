@@ -75,6 +75,8 @@ const QColor DECORATION_COLOUR { 0, 170, 0 };
 const QColor SPECIAL_OBJECT_GHOST_COLOUR { 255, 172, 163, 80 };
 // Special objects which ricochet (e.g. rocks), as in amaze (see LEVEL_FORMAT.md)
 const QColor RICOCHET_COLOUR { 200, 170, 120 };
+// Special objects which eject ricochets (machinery)
+const QColor EJECTOR_COLOUR { 160, 165, 175 };
 
 // Offsets are kept to whole units, like positions
 QPointF roundedOffset(QPointF offset)
@@ -196,6 +198,13 @@ void Level::load(const std::string& filename)
             obj.ricochetSpeed = m.ricochet->speed;
             obj.timeToLive = m.ricochet->timeToLive;
         }
+        if (m.ejector.has_value()) {
+            obj.ejects = true;
+            obj.ejectAngle = m.ejector->angle;
+            obj.ejectSpeed = m.ejector->speed;
+            obj.ejectPeriod = m.ejector->period;
+            obj.ejectTimeToLive = m.ejector->timeToLive;
+        }
         for (const auto& polyline : m.lines) {
             addLines(polyline, { 0, 0, 0, 0, 255, 172, 163 }, obj.lines);
         }
@@ -268,6 +277,12 @@ void Level::save(const std::string& filename)
         if (m.ricochets) {
             ricochet = levelformat::Ricochet { m.ricochetAngle, m.ricochetSpeed, m.timeToLive };
         }
+        std::optional<levelformat::Ejector> ejector;
+        if (m.ejects && !m.ricochets) {
+            ejector = levelformat::Ejector {
+                m.ejectAngle, m.ejectSpeed, m.ejectPeriod, m.ejectTimeToLive
+            };
+        }
         data.specialObjects.push_back({ levelformat::toPolylines(segments),
                                        m.xDelta,
                                        m.xMaxDifference,
@@ -277,7 +292,8 @@ void Level::save(const std::string& filename)
                                        m.gravity,
                                        m.name,
                                        path,
-                                       ricochet });
+                                       ricochet,
+                                       ejector });
     };
     for (const auto& m : m_specialObjects) {
         addSpecialObject(m);
@@ -400,6 +416,10 @@ void Level::drawSpecialObjectBoundary(QPainter& painter, const SpecialObject& m,
             l.r = RICOCHET_COLOUR.red();
             l.g = RICOCHET_COLOUR.green();
             l.b = RICOCHET_COLOUR.blue();
+        } else if (m.ejects) {
+            l.r = EJECTOR_COLOUR.red();
+            l.g = EJECTOR_COLOUR.green();
+            l.b = EJECTOR_COLOUR.blue();
         }
         drawLine(painter, l);
     }
@@ -414,6 +434,10 @@ void Level::drawSpecialObjectBoundary(QPainter& painter, const SpecialObject& m,
             { maxRadius,
               distance(centre, QPointF(l.x0, l.y0)),
               distance(centre, QPointF(l.x1, l.y1)) });
+    }
+
+    if (m.ejects && !m.ricochets) {
+        drawEjectorDirection(painter, m, maxRadius);
     }
 
     if (m.ricochets) {
@@ -482,6 +506,29 @@ void Level::drawRicochetDirection(QPainter& painter, const SpecialObject& m) con
     painter.setPen(hairline(RICOCHET_COLOUR));
     painter.drawLine(tip, tip - direction * 8 + normal * 5);
     painter.drawLine(tip, tip - direction * 8 - normal * 5);
+}
+
+void Level::drawEjectorDirection(QPainter& painter, const SpecialObject& m, double radius) const
+{
+    // From where its ricochets start, as far as they go in a quarter of a
+    // second, but long enough to see
+    const QPointF centre = specialObjectCentre(m);
+    const double radians = m.ejectAngle * std::numbers::pi / 180.0;
+    // The angle is anticlockwise from up, and y is down
+    const QPointF direction(-std::sin(radians), -std::cos(radians));
+    const QPointF start = centre + direction * radius;
+    const QPointF tip = start + direction * std::clamp(m.ejectSpeed * 30, 30.0, 300.0);
+    QPen pen = hairline(EJECTOR_COLOUR);
+    pen.setStyle(Qt::DashLine);
+    painter.setPen(pen);
+    painter.setBrush(Qt::NoBrush);
+    painter.drawLine(start, tip);
+    const QPointF normal(-direction.y(), direction.x());
+    painter.setPen(hairline(EJECTOR_COLOUR));
+    painter.drawLine(tip, tip - direction * 8 + normal * 5);
+    painter.drawLine(tip, tip - direction * 8 - normal * 5);
+    // A small circle at the start, for the rocks it ejects
+    painter.drawEllipse(start, 4.0, 4.0);
 }
 
 void Level::drawSpecialObjectPath(QPainter& painter, const SpecialObject& m) const
@@ -1368,15 +1415,20 @@ bool Level::applyRotation(double degrees, QPointF centre)
     if (m_exitSelected && m_exitPosition.has_value()) {
         turn(m_exitPosition->r);
     }
-    // Paths and ricochet directions turn with their objects
+    // Paths, and ricochet and ejector directions, turn with their objects
+    // (anticlockwise, in whole degrees, like the ship's rotation)
+    auto turnAngle = [degrees](double& angle) {
+        angle = std::fmod(std::round(angle - degrees), 360.0);
+        if (angle < 0) {
+            angle += 360.0;
+        }
+    };
     for (std::size_t i : m_selectedSpecialObjects) {
         if (m_specialObjects[i].ricochets) {
-            // Anticlockwise, in whole degrees, like the ship's rotation
-            double& angle = m_specialObjects[i].ricochetAngle;
-            angle = std::fmod(std::round(angle - degrees), 360.0);
-            if (angle < 0) {
-                angle += 360.0;
-            }
+            turnAngle(m_specialObjects[i].ricochetAngle);
+        }
+        if (m_specialObjects[i].ejects) {
+            turnAngle(m_specialObjects[i].ejectAngle);
         }
         for (QPointF& offset : m_specialObjects[i].pathOffsets) {
             offset = QPointF(
@@ -1517,6 +1569,11 @@ void Level::setSelectedSpecialObjectMotion(const SpecialObject& motion)
     obj.ricochetAngle = motion.ricochetAngle;
     obj.ricochetSpeed = motion.ricochetSpeed;
     obj.timeToLive = motion.timeToLive;
+    obj.ejects = motion.ejects && !motion.ricochets; // ricochets can't eject
+    obj.ejectAngle = motion.ejectAngle;
+    obj.ejectSpeed = motion.ejectSpeed;
+    obj.ejectPeriod = motion.ejectPeriod;
+    obj.ejectTimeToLive = motion.ejectTimeToLive;
     if (obj.ricochets) {
         // Ricocheting replaces a path or bouncing within a box
         obj.pathOffsets.clear();

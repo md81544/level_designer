@@ -716,6 +716,23 @@ void MainWindow::editSpecialObject(SpecialField focusField)
     form->addRow("Speed (per tick):", ricochetSpeed);
     form->addRow("Time to live (seconds):", timeToLive);
 
+    // Ejecting ricochets (machinery), whatever its motion (except ricocheting)
+    auto* ejects = new QCheckBox("Ejects ricochets (machinery)", &dialog);
+    ejects->setChecked(object->ejects);
+    auto* ejectAngle = spinBox(object->ejectAngle, -360, 360);
+    auto* ejectSpeed = spinBox(object->ejectSpeed, 0, 1000);
+    auto* ejectPeriod = spinBox(object->ejectPeriod, 0.01, 3600);
+    auto* ejectTimeToLive = spinBox(object->ejectTimeToLive, 0, 3600);
+    ejectTimeToLive->setSpecialValueText("For ever");
+    const auto ejectRows = { static_cast<QWidget*>(ejectAngle), static_cast<QWidget*>(ejectSpeed),
+                             static_cast<QWidget*>(ejectPeriod),
+                             static_cast<QWidget*>(ejectTimeToLive) };
+    form->addRow("", ejects);
+    form->addRow("Ejects towards (degrees anticlockwise, 0 = up):", ejectAngle);
+    form->addRow("Ejection speed (per tick):", ejectSpeed);
+    form->addRow("Seconds between ejections:", ejectPeriod);
+    form->addRow("Ejected ricochets' time to live (seconds):", ejectTimeToLive);
+
     auto* spin = spinBox(object->rotationDelta, -360, 360);
     auto* gravity = spinBox(object->gravity, -1000, 1000);
     form->addRow("Spin (degrees per tick):", spin);
@@ -736,9 +753,15 @@ void MainWindow::editSpecialObject(SpecialField focusField)
         for (QWidget* w : ricochetRows) {
             form->setRowVisible(w, index == RICOCHET);
         }
+        // A ricochet can't also eject ricochets
+        form->setRowVisible(ejects, index != RICOCHET);
+        for (QWidget* w : ejectRows) {
+            form->setRowVisible(w, index != RICOCHET && ejects->isChecked());
+        }
         dialog.adjustSize();
     };
     connect(motion, &QComboBox::currentIndexChanged, &dialog, showRows);
+    connect(ejects, &QCheckBox::toggled, &dialog, [&] { showRows(motion->currentIndex()); });
     const bool hasBox = object->xDelta != 0 || object->yDelta != 0 || object->xMaxDifference != 0
         || object->yMaxDifference != 0;
     motion->setCurrentIndex(
@@ -803,6 +826,11 @@ void MainWindow::editSpecialObject(SpecialField focusField)
             result.ricochetSpeed = ricochetSpeed->value();
             result.timeToLive = timeToLive->value();
         }
+        result.ejects = motion->currentIndex() != RICOCHET && ejects->isChecked();
+        result.ejectAngle = ejectAngle->value();
+        result.ejectSpeed = ejectSpeed->value();
+        result.ejectPeriod = ejectPeriod->value();
+        result.ejectTimeToLive = ejectTimeToLive->value();
         result.rotationDelta = spin->value();
         result.gravity = gravity->value();
         m_level.setSelectedSpecialObjectMotion(result);

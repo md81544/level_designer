@@ -388,6 +388,28 @@ LevelData parseJson(const std::string& contents)
             }
             m.ricochet = ricochet;
         }
+        if (obj.contains("ejector")) {
+            const std::string ejectorContext = context + ".ejector";
+            const QJsonObject ejectorObj = getObject(obj.value("ejector"), ejectorContext);
+            Ejector ejector;
+            ejector.angle = getNumber(ejectorObj, "angle", 0, ejectorContext);
+            ejector.speed = getNumber(ejectorObj, "speed", ejector.speed, ejectorContext);
+            if (ejector.speed < 0) {
+                fail(ejectorContext, "\"speed\" can't be negative");
+            }
+            ejector.period = getNumber(ejectorObj, "period", ejector.period, ejectorContext);
+            if (ejector.period <= 0) {
+                fail(ejectorContext, "\"period\" must be more than 0");
+            }
+            ejector.timeToLive = getNumber(ejectorObj, "timeToLive", 0, ejectorContext);
+            if (ejector.timeToLive < 0) {
+                fail(ejectorContext, "\"timeToLive\" can't be negative");
+            }
+            if (m.ricochet.has_value()) {
+                fail(context, "can't have both a \"ricochet\" and an \"ejector\"");
+            }
+            m.ejector = ejector;
+        }
         level.specialObjects.push_back(std::move(m));
     }
     return level;
@@ -495,6 +517,15 @@ std::string toJson(const LevelData& level)
                     << ", \"speed\": " << number(m.ricochet->speed);
                 if (m.ricochet->timeToLive != 0) {
                     out << ", \"timeToLive\": " << number(m.ricochet->timeToLive);
+                }
+                out << " }";
+            }
+            if (m.ejector.has_value()) {
+                out << ",\n      \"ejector\": { \"angle\": " << number(m.ejector->angle)
+                    << ", \"speed\": " << number(m.ejector->speed)
+                    << ", \"period\": " << number(m.ejector->period);
+                if (m.ejector->timeToLive != 0) {
+                    out << ", \"timeToLive\": " << number(m.ejector->timeToLive);
                 }
                 out << " }";
             }

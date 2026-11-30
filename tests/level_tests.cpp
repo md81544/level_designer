@@ -118,7 +118,10 @@ TEST_CASE("The editor saves what it loads, including rotations and thicknesses")
             { "lines": [ { "points": [[5, 5], [6, 6]] } ],
               "path": { "offsets": [[100, -50], [0, 200]], "speed": 0.75, "loop": true }, "spin": 1 },
             { "lines": [ { "points": [[5, 5], [6, 6], [5, 6]], "closed": true } ],
-              "ricochet": { "angle": 30, "speed": 1.5, "timeToLive": 12.5 }, "spin": 2 }
+              "ricochet": { "angle": 30, "speed": 1.5, "timeToLive": 12.5 }, "spin": 2 },
+            { "lines": [ { "points": [[50, 50], [70, 50], [70, 70]], "closed": true } ],
+              "path": { "offsets": [[100, 0]], "speed": 0.5 },
+              "ejector": { "angle": 45, "speed": 1.25, "period": 1.5, "timeToLive": 4 }, "spin": 0.5 }
           ]
         })";
     }
@@ -348,6 +351,58 @@ TEST_CASE("A special object's path can be set where clicked, dragged, and turns 
     level.selectAll(); // undo clears the selection
     REQUIRE(level.selectedSpecialObject().has_value());
     CHECK(level.selectedSpecialObject()->pathOffsets.size() == 1);
+}
+
+TEST_CASE("A special object can eject ricochets, as well as moving, and its direction turns with it")
+{
+    TempFile square("ejector_square.lvl");
+    {
+        // A 100 x 100 square centred on (250, 250)
+        std::ofstream out(square.path());
+        out << R"({ "formatVersion": 2,
+                    "walls": [ { "points": [[200, 200], [300, 200], [300, 300], [200, 300]], "closed": true } ] })";
+    }
+    Level level;
+    level.load(square.path());
+    level.changeMode(Mode::EDIT);
+    level.selectAll();
+    level.convertSelectionToSpecialObject();
+    REQUIRE(level.selectedSpecialObject().has_value());
+    level.setPathEndAt({ 450, 250 });
+
+    SpecialObject motion = *level.selectedSpecialObject();
+    motion.ejects = true;
+    motion.ejectAngle = 80;
+    motion.ejectSpeed = 1.5;
+    motion.ejectPeriod = 3;
+    motion.ejectTimeToLive = 6;
+    level.setSelectedSpecialObjectMotion(motion);
+    // It still follows its path
+    CHECK_FALSE(level.selectedSpecialObject()->pathOffsets.empty());
+
+    // Turning it 90 degrees clockwise turns its direction too
+    level.beginTransform();
+    level.rotateSelection(90, level.selectionBounds()->center());
+    level.endTransform();
+    CHECK(level.selectedSpecialObject()->ejectAngle == 350);
+
+    TempFile file("ejector.lvl");
+    level.save(file.path());
+    auto saved = levelformat::read(file.path());
+    REQUIRE(saved.specialObjects.size() == 1);
+    CHECK(saved.specialObjects[0].path.has_value());
+    CHECK(saved.specialObjects[0].ejector == levelformat::Ejector { 350, 1.5, 3, 6 });
+
+    // A ricochet can't eject ricochets
+    motion = *level.selectedSpecialObject();
+    motion.ricochets = true;
+    motion.ricochetSpeed = 1;
+    level.setSelectedSpecialObjectMotion(motion);
+    CHECK_FALSE(level.selectedSpecialObject()->ejects);
+    level.save(file.path());
+    saved = levelformat::read(file.path());
+    CHECK(saved.specialObjects[0].ricochet.has_value());
+    CHECK_FALSE(saved.specialObjects[0].ejector.has_value());
 }
 
 TEST_CASE("A special object can ricochet, replacing other motion, and its direction turns with it")

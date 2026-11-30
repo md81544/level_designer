@@ -152,6 +152,9 @@ coordinates. It can move in one of three ways:
 An object can only move in one of these ways, so it can't have more than one
 of: a `path`, a `ricochet`, or any of `speedX`, `rangeX`, `speedY` or `rangeY`.
 
+Any special object, other than a ricochet, can also be machinery which ejects
+ricochets: see [Ejector](#ejector).
+
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `lines` | array of [Polyline](#polyline) | (required) | The object's shape, at least one polyline |
@@ -161,6 +164,7 @@ of: a `path`, a `ricochet`, or any of `speedX`, `rangeX`, `speedY` or `rangeY`.
 | `rangeY` | number | `0` | As `rangeX`, vertically |
 | `path` | [Path](#path) | none | The path it follows, instead of bouncing within a box |
 | `ricochet` | [Ricochet](#ricochet) | none | How it moves freely, instead of bouncing within a box or following a path |
+| `ejector` | [Ejector](#ejector) | none | The ricochets it ejects, if it's machinery which does |
 | `spin` | number | `0` | Rotation about its centre per game tick, in degrees |
 | `gravity` | number | `0` | Strength of the object's pull on the ship, which acts within `gravity` × 25 units of it. 10 to 100 is a good range. |
 | `name` | string | none | An identifier, e.g. for debugging |
@@ -201,6 +205,24 @@ else, including other special objects.
 | `speed` | number | `0` | Distance moved per game tick, to start with |
 | `timeToLive` | number | `0` | Seconds after the level starts until it disappears; 0 means it never does |
 
+## Ejector
+
+A special object with an ejector is machinery which ejects a ricochet every
+`period` seconds, the first one `period` seconds after the level starts. Each
+is a small rock, which starts just clear of the object's edge, moving in the
+direction given at `speed`, and behaves as any other ricochet (see
+[Ricochet](#ricochet)), lasting `timeToLive` seconds. Ricochets an ejector
+has just ejected can't hit it, but any other ricochet which hits it destroys
+it. The direction is relative to the object, so if it spins, the direction
+turns with it. If a wall is in the way, that ricochet isn't ejected.
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `angle` | number | `0` | The direction it ejects in, in degrees anticlockwise from up, as drawn |
+| `speed` | number | `1` | The ricochets' speed, in distance per game tick |
+| `period` | number | `2` | Seconds between ejections; must be more than 0 |
+| `timeToLive` | number | `0` | The ricochets' time to live, in seconds; 0 means they last for ever |
+
 ## Appearance (for reference)
 
 This is decided by the game, so isn't part of the format. It's listed here
@@ -213,6 +235,7 @@ because level_designer draws items the same way.
 | Decorations | 0, 90, 0 (slightly lighter than amaze's background grid, which is 0, 32, 0); level_designer, whose grid is brighter (0, 100, 0), draws them in 0, 170, 0 | 2 |
 | Special objects | 255, 172, 163 | 6 |
 | Special objects with a ricochet | 200, 170, 120 | 6 |
+| Special objects with an ejector | 160, 165, 175 | 6 |
 | Exit (text "EXIT") | 52, 213, 235 | 6 |
 | Fuel (text "\*") | 255, 255, 0 | 12 |
 

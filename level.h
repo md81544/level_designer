@@ -95,6 +95,12 @@ struct SpecialObject {
     double ricochetAngle { 0 }; // degrees anticlockwise; 0 is up
     double ricochetSpeed { 0 };
     double timeToLive { 0 }; // seconds; 0 means it lasts for ever
+    // Machinery ejecting ricochets (see LEVEL_FORMAT.md); not for ricochets
+    bool ejects { false };
+    double ejectAngle { 0 }; // degrees anticlockwise; 0 is up
+    double ejectSpeed { 1 };
+    double ejectPeriod { 2 }; // seconds
+    double ejectTimeToLive { 0 }; // of the ricochets, in seconds; 0 means for ever
 };
 
 // The centre of a special object's lines (of their bounding box), from which
@@ -278,6 +284,8 @@ private:
     void drawSpecialObjectBoundary(QPainter& painter, const SpecialObject& m, size_t idx) const;
     void drawSpecialObjectPath(QPainter& painter, const SpecialObject& m) const;
     void drawRicochetDirection(QPainter& painter, const SpecialObject& m) const;
+    // An arrow from its edge, in the direction it ejects ricochets
+    void drawEjectorDirection(QPainter& painter, const SpecialObject& m, double radius) const;
     // The selected special object, if exactly one is selected
     SpecialObject* singleSelectedSpecialObject();
     const SpecialObject* singleSelectedSpecialObject() const;

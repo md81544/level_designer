@@ -70,7 +70,13 @@ TEST_CASE("A level survives being written as JSON and read back")
     rock.lines = { { { { 0, 0 }, { 1, 1 }, { 0, 1 } }, true } };
     rock.ricochet = Ricochet { 30.5, 1.25, 12.5 };
     rock.spin = 2;
-    level.specialObjects = { bouncing, SpecialObject { { { { { 0, 0 }, { 1, 1 } } } } }, onPath, rock };
+    SpecialObject machinery;
+    machinery.lines = { { { { 0, 0 }, { 20, 0 }, { 20, 20 } }, true } };
+    machinery.ejector = Ejector { 45.5, 1.5, 2.25, 8 };
+    machinery.spin = 0.5;
+    machinery.path = Path { { { 100, 0 } }, 0.5 };
+    level.specialObjects
+        = { bouncing, SpecialObject { { { { { 0, 0 }, { 1, 1 } } } } }, onPath, rock, machinery };
 
     CHECK(parseJson(toJson(level)) == level);
     CHECK(parse(toJson(level)) == level);
@@ -101,7 +107,13 @@ TEST_CASE("JSON is written in the documented layout, leaving out defaults")
     SpecialObject immortalRock;
     immortalRock.lines = { { { { 9, 9 }, { 10, 10 } } } };
     immortalRock.ricochet = Ricochet { 0, 2 };
-    level.specialObjects = { bouncing, onPath, rock, immortalRock };
+    SpecialObject machinery;
+    machinery.lines = { { { { 9, 9 }, { 10, 10 } } } };
+    machinery.ejector = Ejector { 90, 1, 3, 5 };
+    SpecialObject foreverMachinery;
+    foreverMachinery.lines = { { { { 9, 9 }, { 10, 10 } } } };
+    foreverMachinery.ejector = Ejector {};
+    level.specialObjects = { bouncing, onPath, rock, immortalRock, machinery, foreverMachinery };
 
     CHECK(toJson(level) == R"({
   "formatVersion": 2,
@@ -148,11 +160,33 @@ TEST_CASE("JSON is written in the documented layout, leaving out defaults")
         { "points": [[9, 9], [10, 10]] }
       ],
       "ricochet": { "angle": 0, "speed": 2 }
+    },
+    {
+      "lines": [
+        { "points": [[9, 9], [10, 10]] }
+      ],
+      "ejector": { "angle": 90, "speed": 1, "period": 3, "timeToLive": 5 }
+    },
+    {
+      "lines": [
+        { "points": [[9, 9], [10, 10]] }
+      ],
+      "ejector": { "angle": 0, "speed": 1, "period": 2 }
     }
   ]
 }
 )");
     CHECK(toJson(LevelData {}) == "{\n  \"formatVersion\": 2\n}\n");
+}
+
+TEST_CASE("An ejector's fields take their defaults")
+{
+    const LevelData level = parseJson(R"({
+        "formatVersion": 2,
+        "specialObjects": [ { "lines": [ { "points": [[0, 0], [1, 1]] } ], "ejector": {} } ]
+    })");
+    REQUIRE(level.specialObjects.size() == 1);
+    CHECK(level.specialObjects[0].ejector == Ejector { 0, 1, 2, 0 });
 }
 
 TEST_CASE("Optional fields take their defaults, and unknown fields are ignored")
@@ -241,6 +275,18 @@ TEST_CASE("Invalid level files are rejected with a helpful message")
     CHECK(
         specialError(R"("rangeY": 10, "ricochet": { "speed": 1 })")
         == "specialObjects[0]: can't have both a \"ricochet\" and speedX/rangeX/speedY/rangeY");
+    CHECK(
+        specialError(R"("ejector": { "speed": -1 })")
+        == "specialObjects[0].ejector: \"speed\" can't be negative");
+    CHECK(
+        specialError(R"("ejector": { "period": 0 })")
+        == "specialObjects[0].ejector: \"period\" must be more than 0");
+    CHECK(
+        specialError(R"("ejector": { "timeToLive": -1 })")
+        == "specialObjects[0].ejector: \"timeToLive\" can't be negative");
+    CHECK(
+        specialError(R"("ricochet": { "speed": 1 }, "ejector": {})")
+        == "specialObjects[0]: can't have both a \"ricochet\" and an \"ejector\"");
     CHECK(
         error("!~0~0~1~2~3~Title")
         == "This level file is in the old format, which is no longer supported");

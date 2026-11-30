@@ -88,6 +88,16 @@ struct Ricochet {
     bool operator==(const Ricochet&) const = default;
 };
 
+// A special object which is machinery, ejecting ricochets (see Ricochet)
+struct Ejector {
+    double angle { 0 }; // direction it ejects in, in degrees anticlockwise
+                        // from up, relative to the object (so turning as it spins)
+    double speed { 1 }; // of the ricochets, in distance per tick
+    double period { 2 }; // seconds between ejections
+    double timeToLive { 0 }; // of the ricochets, in seconds; 0 means for ever
+    bool operator==(const Ejector&) const = default;
+};
+
 struct SpecialObject {
     std::vector<Polyline> lines;
     // Bouncing within a box (each axis independently). Unused if there's a
@@ -101,6 +111,7 @@ struct SpecialObject {
     std::optional<std::string> name;
     std::optional<Path> path;
     std::optional<Ricochet> ricochet;
+    std::optional<Ejector> ejector;
     bool operator==(const SpecialObject&) const = default;
 };
 
