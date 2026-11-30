@@ -67,9 +67,12 @@ int main(int argc, char* argv[])
         mgo::MainWindow window(width, height, fontFamily);
 
         // An optional level file to open. If it doesn't exist, it's created on save.
+        // Without one, reopen the last file edited (if it still exists).
         const QStringList args = QCoreApplication::arguments();
         if (args.size() > 1) {
             window.loadFile(args[1]);
+        } else {
+            window.loadMostRecentFile();
         }
 
         if (config.readBool("FullScreen", false)) {

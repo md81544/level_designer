@@ -25,6 +25,9 @@ public:
     // exist, it will be created on save. Returns false (having told the user)
     // on failure.
     bool loadFile(const QString& fileName);
+    // Loads the most recently opened / saved file, if there is one and it
+    // still exists. Returns true if a file was loaded.
+    bool loadMostRecentFile();
 
 protected:
     void closeEvent(QCloseEvent* event) override;

@@ -685,6 +685,15 @@ void MainWindow::openRecentFile(const QString& fileName)
     loadFile(fileName);
 }
 
+bool MainWindow::loadMostRecentFile()
+{
+    const QStringList files = QSettings().value(RECENT_FILES).toStringList();
+    if (files.isEmpty() || !QFileInfo::exists(files.first())) {
+        return false;
+    }
+    return loadFile(files.first());
+}
+
 void MainWindow::addRecentFile(const QString& fileName)
 {
     QSettings settings;

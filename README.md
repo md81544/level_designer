@@ -10,7 +10,7 @@ I experimented with other SVG programs, both local and web-based, and none fitte
 This is the result. Three days' worth of initial effort and I had an graphical editor I could use. It's a bit quick-and-dirty (it sorely requires refactoring), but it's functional.
 
 ### Usage
-Open an existing level with **File > Open**, or pass its file name on the command line (if the file doesn't exist, it's created when you save). There is an example.lvl file included.
+Open an existing level with **File > Open**, or pass its file name on the command line (if the file doesn't exist, it's created when you save). There is an example.lvl file included. Started without a file name, it reopens the file you last opened or saved, if it still exists.
 
 The editor works in "modes", chosen from the **Insert** menu (Line, Breakable Line, Decoration, Special Object, Ricochet Object, Ejector, Polygon, Fuel, Start Position, Exit), plus **Edit > Select** for selecting existing items: click an item, or drag a box around several. The selection can be dragged (or nudged with the arrow keys) to move it, rotated by dragging the round handle above it (hold Shift for 15° steps), deleted, or (for lines) turned into a special object, a decoration or solid lines via the **Object** menu (so, for example, a polygon can be made a decoration). The status bar shows the current mode and a reminder of how to use it. **Ricochet Object** places a standard-sized rock (a small octagon, already set to ricochet), and **Ejector** standard machinery which ejects them (a tube on a thicker base, three times the size, ejecting upwards); differently shaped ones can still be drawn as lines and made into a special object.
 
