@@ -186,6 +186,7 @@ public:
     bool hasSelectedLines() const;
     bool isItemAt(QPointF pos, float zoomLevel) const;
     bool isSelectedItemAt(QPointF pos, float zoomLevel) const;
+    bool isSpecialObjectAt(QPointF pos, float zoomLevel) const;
     // Selects just the item at pos (if any)
     void selectOnlyItemAt(QPointF pos, float zoomLevel, bool singleLine);
     // Selects the items entirely inside the rectangle, adding to the existing
@@ -252,6 +253,12 @@ public:
     // Sets the selected special object's motion (not its lines) from the
     // supplied object
     void setSelectedSpecialObjectMotion(const SpecialObject& motion);
+    // All the selected special objects, in the order of their indices
+    std::vector<SpecialObject> selectedSpecialObjects() const;
+    // Sets the selected special objects' motion (not their lines) from the
+    // supplied objects, one for each selected object in the order returned
+    // by selectedSpecialObjects(). This is one undo step.
+    void setSelectedSpecialObjectsMotion(const std::vector<SpecialObject>& motions);
 
     // Editing the selected special object's path (if exactly one is selected)
     //

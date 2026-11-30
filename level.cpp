@@ -1111,6 +1111,12 @@ std::optional<Level::Item> Level::itemAt(QPointF w, float zoomLevel) const
     return std::nullopt;
 }
 
+bool Level::isSpecialObjectAt(QPointF pos, float zoomLevel) const
+{
+    const auto item = itemAt(pos, zoomLevel);
+    return item.has_value() && item->type == Item::Type::SPECIAL_OBJECT;
+}
+
 QSizeF Level::exitHalfSize() const
 {
     // The exit's text, rotated, fits in this box
@@ -1603,13 +1609,11 @@ std::optional<SpecialObject> Level::selectedSpecialObject() const
     return m_specialObjects[*m_selectedSpecialObjects.begin()];
 }
 
-void Level::setSelectedSpecialObjectMotion(const SpecialObject& motion)
+namespace {
+
+// Copies motion's motion (not its lines) to obj
+void copySpecialObjectMotion(SpecialObject& obj, const SpecialObject& motion)
 {
-    if (m_selectedSpecialObjects.size() != 1) {
-        return;
-    }
-    checkpoint();
-    auto& obj = m_specialObjects[*m_selectedSpecialObjects.begin()];
     obj.xDelta = motion.xDelta;
     obj.xMaxDifference = motion.xMaxDifference;
     obj.yDelta = motion.yDelta;
@@ -1635,6 +1639,38 @@ void Level::setSelectedSpecialObjectMotion(const SpecialObject& motion)
     } else if (!obj.pathOffsets.empty()) {
         // A path replaces bouncing within a box
         obj.xDelta = obj.xMaxDifference = obj.yDelta = obj.yMaxDifference = 0;
+    }
+}
+
+} // namespace
+
+void Level::setSelectedSpecialObjectMotion(const SpecialObject& motion)
+{
+    if (m_selectedSpecialObjects.size() != 1) {
+        return;
+    }
+    checkpoint();
+    copySpecialObjectMotion(m_specialObjects[*m_selectedSpecialObjects.begin()], motion);
+}
+
+std::vector<SpecialObject> Level::selectedSpecialObjects() const
+{
+    std::vector<SpecialObject> result;
+    for (std::size_t i : m_selectedSpecialObjects) {
+        result.push_back(m_specialObjects[i]);
+    }
+    return result;
+}
+
+void Level::setSelectedSpecialObjectsMotion(const std::vector<SpecialObject>& motions)
+{
+    if (motions.size() != m_selectedSpecialObjects.size() || motions.empty()) {
+        return;
+    }
+    checkpoint();
+    auto motion = motions.begin();
+    for (std::size_t i : m_selectedSpecialObjects) {
+        copySpecialObjectMotion(m_specialObjects[i], *motion++);
     }
 }
 

@@ -14,6 +14,9 @@
 // handles, which can be dragged to move that vertex (and so reshape the
 // lines meeting there).
 //
+// Double-clicking a special object (in EDIT mode) calls a callback, e.g. to
+// edit its properties.
+//
 // Right-click shows a context menu (or, while drawing, stops drawing).
 
 #include <QAbstractScrollArea>
@@ -37,6 +40,10 @@ public:
     // Called after any input which may have changed the level or its editing state
     void setChangedCallback(std::function<void()> callback);
 
+    // Called when a special object is double-clicked in EDIT mode (it's
+    // selected by then), e.g. to edit its properties
+    void setSpecialObjectDoubleClickedCallback(std::function<void()> callback);
+
     // Actions added to the end of the context menu (e.g. operations on the selection)
     void setContextMenuActions(QList<QAction*> actions);
 
@@ -57,6 +64,7 @@ protected:
     void mouseMoveEvent(QMouseEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
+    void mouseDoubleClickEvent(QMouseEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     void scrollContentsBy(int dx, int dy) override;
@@ -86,6 +94,7 @@ private:
 
     Level& m_level;
     std::function<void()> m_changedCallback;
+    std::function<void()> m_specialObjectDoubleClickedCallback;
     QList<QAction*> m_contextMenuActions;
     // What the open context menu applies to, so it can be highlighted
     // (workspace coordinates)

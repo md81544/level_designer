@@ -92,6 +92,11 @@ void LevelWidget::setChangedCallback(std::function<void()> callback)
     m_changedCallback = std::move(callback);
 }
 
+void LevelWidget::setSpecialObjectDoubleClickedCallback(std::function<void()> callback)
+{
+    m_specialObjectDoubleClickedCallback = std::move(callback);
+}
+
 void LevelWidget::setContextMenuActions(QList<QAction*> actions)
 {
     m_contextMenuActions = std::move(actions);
@@ -539,6 +544,23 @@ void LevelWidget::mouseReleaseEvent(QMouseEvent* event)
     m_drag = Drag::None;
     updateCursor(pos);
     changed();
+}
+
+void LevelWidget::mouseDoubleClickEvent(QMouseEvent* event)
+{
+    // The first click has selected the object (on press, or on release if it
+    // was already selected), and finished any drag
+    const QPointF mapPos = toMap(event->position());
+    if (event->button() == Qt::LeftButton && m_level.mode() == Mode::EDIT
+        && m_drag == Drag::None && m_specialObjectDoubleClickedCallback
+        && m_level.isSpecialObjectAt(mapPos, m_zoom)
+        && m_level.isSelectedItemAt(mapPos, m_zoom)) {
+        m_specialObjectDoubleClickedCallback();
+        changed();
+        return;
+    }
+    // Otherwise treat it as an ordinary press
+    QAbstractScrollArea::mouseDoubleClickEvent(event);
 }
 
 void LevelWidget::showContextMenu(QPointF pos)

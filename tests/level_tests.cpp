@@ -535,6 +535,45 @@ TEST_CASE("A standard ejector can be placed with a click, and edited like any ot
     CHECK_FALSE(saved.specialObjects[1].ricochet.has_value());
 }
 
+TEST_CASE("Several selected special objects' motion can be set at once, as one undo step")
+{
+    Level level;
+    level.placeRicochetObject({ 100, 100 });
+    level.placeEjector({ 500, 500 });
+    level.changeMode(Mode::EDIT);
+    level.selectAll();
+    CHECK_FALSE(level.selectedSpecialObject().has_value()); // not exactly one
+    auto objects = level.selectedSpecialObjects();
+    REQUIRE(objects.size() == 2);
+    CHECK(objects[0].ricochets);
+    CHECK(objects[1].ejects);
+
+    objects[0].gravity = 20;
+    objects[1].gravity = 20;
+    objects[1].ejectPeriod = 7;
+    // The lines aren't changed
+    objects[1].lines.clear();
+    level.setSelectedSpecialObjectsMotion(objects);
+    auto changed = level.selectedSpecialObjects();
+    CHECK(changed[0].gravity == 20);
+    CHECK(changed[0].ricochets);
+    CHECK(changed[1].gravity == 20);
+    CHECK(changed[1].ejectPeriod == 7);
+    CHECK(changed[1].lines.size() == 8);
+
+    // The wrong number of objects is ignored
+    level.setSelectedSpecialObjectsMotion({ objects[0] });
+    CHECK(level.selectedSpecialObjects()[1].ejectPeriod == 7);
+
+    level.undo();
+    level.selectAll();
+    changed = level.selectedSpecialObjects();
+    REQUIRE(changed.size() == 2);
+    CHECK(changed[0].gravity == 0);
+    CHECK(changed[1].gravity == 0);
+    CHECK(changed[1].ejectPeriod == 2);
+}
+
 TEST_CASE("Selected lines can be made decorations and back again")
 {
     TempFile square("convert_square.lvl");

@@ -17,12 +17,14 @@
 #include <QFormLayout>
 #include <QInputDialog>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QSettings>
 #include <QStatusBar>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <exception>
@@ -127,6 +129,213 @@ QString snapName(SnapMode snapMode)
     return {};
 }
 
+// The special object properties dialog's motion choices
+enum Motion {
+    NONE,
+    PATH,
+    BOX,
+    RICOCHET,
+    DIFFERING // only when editing several objects whose motions differ
+};
+
+// The fields of the special object properties dialog, for one object
+struct SpecialProperties {
+    int motion { NONE };
+    // Path. The dialog edits the end of the path; there can be more points,
+    // added from the canvas's context menu.
+    double pathSpeed { 0 };
+    double endX { 0 };
+    double endY { 0 };
+    bool pathLoops { false };
+    // Box
+    double xSpeed { 0 };
+    double xRange { 0 };
+    double ySpeed { 0 };
+    double yRange { 0 };
+    // Ricochet
+    double ricochetAngle { 0 };
+    double ricochetSpeed { 0 };
+    double timeToLive { 0 };
+    // Ejecting ricochets
+    bool ejects { false };
+    double ejectAngle { 0 };
+    double ejectSpeed { 0 };
+    double ejectPeriod { 0 };
+    double ejectTimeToLive { 0 };
+    double spin { 0 };
+    double gravity { 0 };
+};
+
+SpecialProperties specialProperties(const SpecialObject& object)
+{
+    SpecialProperties p;
+    const bool hasBox = object.xDelta != 0 || object.yDelta != 0 || object.xMaxDifference != 0
+        || object.yMaxDifference != 0;
+    p.motion = object.ricochets ? RICOCHET
+        : !object.pathOffsets.empty() ? PATH
+        : hasBox                      ? BOX
+                                      : NONE;
+
+    QPointF end(100, 0);
+    double pathSpeed = object.pathSpeed;
+    if (!object.pathOffsets.empty()) {
+        end = object.pathOffsets.back();
+    } else if (object.xMaxDifference != 0 || object.yMaxDifference != 0) {
+        // Start from the box's corner, in the direction it moves initially
+        end = QPointF(
+            std::copysign(object.xMaxDifference, object.xDelta),
+            std::copysign(object.yMaxDifference, object.yDelta));
+        pathSpeed = std::hypot(object.xDelta, object.yDelta);
+    }
+    p.pathSpeed = pathSpeed > 0 ? pathSpeed : 0.5;
+    p.endX = end.x();
+    p.endY = end.y();
+    p.pathLoops = object.pathLoops;
+
+    p.xSpeed = object.xDelta;
+    p.xRange = object.xMaxDifference;
+    p.ySpeed = object.yDelta;
+    p.yRange = object.yMaxDifference;
+
+    p.ricochetAngle = object.ricochetAngle;
+    p.ricochetSpeed = object.ricochets ? object.ricochetSpeed : 1;
+    p.timeToLive = object.timeToLive;
+
+    p.ejects = object.ejects;
+    p.ejectAngle = object.ejectAngle;
+    p.ejectSpeed = object.ejectSpeed;
+    p.ejectPeriod = object.ejectPeriod;
+    p.ejectTimeToLive = object.ejectTimeToLive;
+
+    p.spin = object.rotationDelta;
+    p.gravity = object.gravity;
+    return p;
+}
+
+// The object with its motion set from the properties
+SpecialObject withSpecialProperties(const SpecialObject& object, const SpecialProperties& p)
+{
+    SpecialObject result = object;
+    result.xDelta = result.xMaxDifference = result.yDelta = result.yMaxDifference = 0;
+    result.pathOffsets.clear();
+    result.pathSpeed = 0;
+    result.pathLoops = false;
+    result.ricochets = false;
+    result.ricochetAngle = result.ricochetSpeed = result.timeToLive = 0;
+    if (p.motion == PATH) {
+        result.pathOffsets = object.pathOffsets;
+        const QPointF newEnd(p.endX, p.endY);
+        if (result.pathOffsets.empty()) {
+            result.pathOffsets.push_back(newEnd);
+        } else {
+            result.pathOffsets.back() = newEnd;
+        }
+        result.pathSpeed = p.pathSpeed;
+        result.pathLoops = p.pathLoops;
+    } else if (p.motion == BOX) {
+        result.xDelta = p.xSpeed;
+        result.xMaxDifference = p.xRange;
+        result.yDelta = p.ySpeed;
+        result.yMaxDifference = p.yRange;
+    } else if (p.motion == RICOCHET) {
+        result.ricochets = true;
+        result.ricochetAngle = p.ricochetAngle;
+        result.ricochetSpeed = p.ricochetSpeed;
+        result.timeToLive = p.timeToLive;
+    }
+    result.ejects = p.motion != RICOCHET && p.ejects;
+    result.ejectAngle = p.ejectAngle;
+    result.ejectSpeed = p.ejectSpeed;
+    result.ejectPeriod = p.ejectPeriod;
+    result.ejectTimeToLive = p.ejectTimeToLive;
+    result.rotationDelta = p.spin;
+    result.gravity = p.gravity;
+    return result;
+}
+
+// A spin box for a property of one or more special objects. If their values
+// differ, it shows "Differs" (at a value just below the real minimum) until
+// it's changed; going back down to "Differs" leaves the property as it was on
+// each object. There can also be text shown for 0, e.g. "For ever".
+class PropertySpinBox final : public QDoubleSpinBox {
+public:
+    PropertySpinBox(QWidget* parent, double min, double max, int decimals)
+        : QDoubleSpinBox(parent)
+        , m_min(min)
+    {
+        setDecimals(decimals);
+        setRange(min, max);
+    }
+
+    void setZeroText(const QString& text)
+    {
+        m_zeroText = text;
+        lineEdit()->setText(textFromValue(value()));
+    }
+
+    // Shows the value, if they're all the same, else "Differs"
+    void setValues(const std::vector<double>& values)
+    {
+        if (std::ranges::all_of(values, [&](double v) { return v == values.front(); })) {
+            setValue(values.front());
+        } else {
+            m_differing = true;
+            setMinimum(m_min - 1);
+            setValue(minimum());
+        }
+    }
+
+    // Whether it's (still) showing "Differs", so the property shouldn't change
+    bool isDiffering() const { return m_differing && value() <= minimum(); }
+
+    // The value chosen, if it's not differing
+    double propertyValue() const { return std::max(value(), m_min); }
+
+protected:
+    QString textFromValue(double value) const override
+    {
+        if (m_differing && value <= minimum()) {
+            return DIFFERS;
+        }
+        if (!m_zeroText.isEmpty() && value == 0) {
+            return m_zeroText;
+        }
+        return QDoubleSpinBox::textFromValue(value);
+    }
+
+    double valueFromText(const QString& text) const override
+    {
+        if (m_differing && text == DIFFERS) {
+            return minimum();
+        }
+        if (!m_zeroText.isEmpty() && text == m_zeroText) {
+            return 0;
+        }
+        return QDoubleSpinBox::valueFromText(text);
+    }
+
+    QValidator::State validate(QString& text, int& pos) const override
+    {
+        const QValidator::State state = QDoubleSpinBox::validate(text, pos);
+        if (state != QValidator::Invalid) {
+            return state;
+        }
+        for (const QString& special : { m_differing ? DIFFERS : QString(), m_zeroText }) {
+            if (special.isEmpty() || !special.startsWith(text)) {
+                continue;
+            }
+            return text == special ? QValidator::Acceptable : QValidator::Intermediate;
+        }
+        return state;
+    }
+
+private:
+    inline static const QString DIFFERS = "Differs";
+    double m_min;
+    bool m_differing { false };
+    QString m_zeroText;
+};
+
 } // namespace
 
 MainWindow::MainWindow(int defaultWidth, int defaultHeight, const QString& fontFamily)
@@ -137,6 +346,8 @@ MainWindow::MainWindow(int defaultWidth, int defaultHeight, const QString& fontF
     }
     setCentralWidget(m_canvas);
     m_canvas->setChangedCallback([this] { updateUi(); });
+    m_canvas->setSpecialObjectDoubleClickedCallback(
+        [this] { editSpecialObject(SpecialField::Motion); });
     m_canvas->setFocus();
 
     m_modeLabel = new QLabel(this);
@@ -376,7 +587,7 @@ void MainWindow::updateUi()
     m_makeSpecialAction->setEnabled(m_level.hasSelectedLines());
     m_makeDecorationAction->setEnabled(m_level.canConvertSelectionToDecoration());
     m_makeWallsAction->setEnabled(m_level.canConvertSelectionToWalls());
-    m_specialPropertiesAction->setEnabled(m_level.selectedSpecialObject().has_value());
+    m_specialPropertiesAction->setEnabled(!m_level.selectedSpecialObjects().empty());
 }
 
 // ---------------------------------------------------------------------------
@@ -640,53 +851,65 @@ void MainWindow::editIntroduction()
 
 void MainWindow::editSpecialObject(SpecialField focusField)
 {
-    auto object = m_level.selectedSpecialObject();
-    if (!object.has_value()) {
+    // Several objects can be edited at once: fields whose values differ
+    // between them show that, and are left alone on each object unless changed
+    const std::vector<SpecialObject> objects = m_level.selectedSpecialObjects();
+    if (objects.empty()) {
         return;
     }
-    enum Motion {
-        NONE,
-        PATH,
-        BOX,
-        RICOCHET
-    };
+    std::vector<SpecialProperties> properties;
+    std::ranges::transform(objects, std::back_inserter(properties), specialProperties);
 
     QDialog dialog(this);
-    dialog.setWindowTitle("Special Object Properties");
+    dialog.setWindowTitle(
+        objects.size() == 1
+            ? QString("Special Object Properties")
+            : QString("Special Object Properties (%1 objects)").arg(objects.size()));
     auto* form = new QFormLayout(&dialog);
-    auto spinBox = [&](double value, double min, double max) {
-        auto* box = new QDoubleSpinBox(&dialog);
-        box->setRange(min, max);
-        box->setDecimals(2);
-        box->setValue(value);
+
+    std::vector<std::pair<double SpecialProperties::*, PropertySpinBox*>> spinBoxes;
+    auto spinBox = [&](double SpecialProperties::*field, double min, double max, int decimals = 2) {
+        auto* box = new PropertySpinBox(&dialog, min, max, decimals);
+        std::vector<double> values;
+        for (const auto& p : properties) {
+            values.push_back(p.*field);
+        }
+        box->setValues(values);
+        spinBoxes.emplace_back(field, box);
+        return box;
+    };
+    std::vector<std::pair<bool SpecialProperties::*, QCheckBox*>> checkBoxes;
+    auto checkBox = [&](bool SpecialProperties::*field, const QString& text) {
+        auto* box = new QCheckBox(text, &dialog);
+        const bool first = properties.front().*field;
+        if (std::ranges::all_of(properties, [&](const auto& p) { return p.*field == first; })) {
+            box->setChecked(first);
+        } else {
+            // Clicking it cycles through on and off, and back to leaving it alone
+            box->setTristate(true);
+            box->setCheckState(Qt::PartiallyChecked);
+        }
+        checkBoxes.emplace_back(field, box);
         return box;
     };
 
     auto* motion = new QComboBox(&dialog);
     motion->addItems(
         { "None", "Along a path", "Bouncing within a box", "Ricocheting off walls (e.g. a rock)" });
+    const int firstMotion = properties.front().motion;
+    const bool motionDiffers
+        = std::ranges::any_of(properties, [&](const auto& p) { return p.motion != firstMotion; });
+    if (motionDiffers) {
+        motion->addItem("Differs (leave each as it is)");
+    }
     form->addRow("Motion:", motion);
 
-    // Path. The dialog edits the end of the path; there can be more points,
-    // added from the canvas's context menu.
-    QPointF end(100, 0);
-    double pathSpeed = object->pathSpeed;
-    if (!object->pathOffsets.empty()) {
-        end = object->pathOffsets.back();
-    } else if (object->xMaxDifference != 0 || object->yMaxDifference != 0) {
-        // Start from the box's corner, in the direction it moves initially
-        end = QPointF(
-            std::copysign(object->xMaxDifference, object->xDelta),
-            std::copysign(object->yMaxDifference, object->yDelta));
-        pathSpeed = std::hypot(object->xDelta, object->yDelta);
-    }
-    auto* speed = spinBox(pathSpeed > 0 ? pathSpeed : 0.5, 0, 1000);
-    auto* endX = spinBox(end.x(), -2000, 2000);
-    auto* endY = spinBox(end.y(), -2000, 2000);
-    endX->setDecimals(0);
-    endY->setDecimals(0);
-    auto* loop = new QCheckBox("Go round and round (rather than back and forth)", &dialog);
-    loop->setChecked(object->pathLoops);
+    // Path
+    auto* speed = spinBox(&SpecialProperties::pathSpeed, 0, 1000);
+    auto* endX = spinBox(&SpecialProperties::endX, -2000, 2000, 0);
+    auto* endY = spinBox(&SpecialProperties::endY, -2000, 2000, 0);
+    auto* loop
+        = checkBox(&SpecialProperties::pathLoops, "Go round and round (rather than back and forth)");
     const auto pathRows = { static_cast<QWidget*>(speed),
                             static_cast<QWidget*>(endX),
                             static_cast<QWidget*>(endY),
@@ -697,10 +920,10 @@ void MainWindow::editSpecialObject(SpecialField focusField)
     form->addRow("", loop);
 
     // Box
-    auto* xSpeed = spinBox(object->xDelta, -1000, 1000);
-    auto* xRange = spinBox(object->xMaxDifference, 0, 2000);
-    auto* ySpeed = spinBox(object->yDelta, -1000, 1000);
-    auto* yRange = spinBox(object->yMaxDifference, 0, 2000);
+    auto* xSpeed = spinBox(&SpecialProperties::xSpeed, -1000, 1000);
+    auto* xRange = spinBox(&SpecialProperties::xRange, 0, 2000);
+    auto* ySpeed = spinBox(&SpecialProperties::ySpeed, -1000, 1000);
+    auto* yRange = spinBox(&SpecialProperties::yRange, 0, 2000);
     const auto boxRows = { static_cast<QWidget*>(xSpeed),
                            static_cast<QWidget*>(xRange),
                            static_cast<QWidget*>(ySpeed),
@@ -711,10 +934,10 @@ void MainWindow::editSpecialObject(SpecialField focusField)
     form->addRow("Y range, +/-:", yRange);
 
     // Ricochet
-    auto* angle = spinBox(object->ricochetAngle, -360, 360);
-    auto* ricochetSpeed = spinBox(object->ricochets ? object->ricochetSpeed : 1, 0, 1000);
-    auto* timeToLive = spinBox(object->timeToLive, 0, 3600);
-    timeToLive->setSpecialValueText("For ever");
+    auto* angle = spinBox(&SpecialProperties::ricochetAngle, -360, 360);
+    auto* ricochetSpeed = spinBox(&SpecialProperties::ricochetSpeed, 0, 1000);
+    auto* timeToLive = spinBox(&SpecialProperties::timeToLive, 0, 3600);
+    timeToLive->setZeroText("For ever");
     const auto ricochetRows = { static_cast<QWidget*>(angle),
                                 static_cast<QWidget*>(ricochetSpeed),
                                 static_cast<QWidget*>(timeToLive) };
@@ -723,13 +946,12 @@ void MainWindow::editSpecialObject(SpecialField focusField)
     form->addRow("Time to live (seconds):", timeToLive);
 
     // Ejecting ricochets (machinery), whatever its motion (except ricocheting)
-    auto* ejects = new QCheckBox("Ejects ricochets (machinery)", &dialog);
-    ejects->setChecked(object->ejects);
-    auto* ejectAngle = spinBox(object->ejectAngle, -360, 360);
-    auto* ejectSpeed = spinBox(object->ejectSpeed, 0, 1000);
-    auto* ejectPeriod = spinBox(object->ejectPeriod, 0.01, 3600);
-    auto* ejectTimeToLive = spinBox(object->ejectTimeToLive, 0, 3600);
-    ejectTimeToLive->setSpecialValueText("For ever");
+    auto* ejects = checkBox(&SpecialProperties::ejects, "Ejects ricochets (machinery)");
+    auto* ejectAngle = spinBox(&SpecialProperties::ejectAngle, -360, 360);
+    auto* ejectSpeed = spinBox(&SpecialProperties::ejectSpeed, 0, 1000);
+    auto* ejectPeriod = spinBox(&SpecialProperties::ejectPeriod, 0.01, 3600);
+    auto* ejectTimeToLive = spinBox(&SpecialProperties::ejectTimeToLive, 0, 3600);
+    ejectTimeToLive->setZeroText("For ever");
     const auto ejectRows = { static_cast<QWidget*>(ejectAngle),
                              static_cast<QWidget*>(ejectSpeed),
                              static_cast<QWidget*>(ejectPeriod),
@@ -740,8 +962,8 @@ void MainWindow::editSpecialObject(SpecialField focusField)
     form->addRow("Seconds between ejections:", ejectPeriod);
     form->addRow("Ejected ricochets' time to live (seconds):", ejectTimeToLive);
 
-    auto* spin = spinBox(object->rotationDelta, -360, 360);
-    auto* gravity = spinBox(object->gravity, -1000, 1000);
+    auto* spin = spinBox(&SpecialProperties::spin, -360, 360);
+    auto* gravity = spinBox(&SpecialProperties::gravity, -1000, 1000);
     form->addRow("Spin (degrees per tick):", spin);
     form->addRow("Gravity (10 to 100 is good):", gravity);
 
@@ -750,6 +972,8 @@ void MainWindow::editSpecialObject(SpecialField focusField)
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
 
+    // While the motion differs, the motion's own fields are hidden (and so
+    // left alone)
     auto showRows = [&](int index) {
         for (QWidget* w : pathRows) {
             form->setRowVisible(w, index == PATH);
@@ -763,19 +987,13 @@ void MainWindow::editSpecialObject(SpecialField focusField)
         // A ricochet can't also eject ricochets
         form->setRowVisible(ejects, index != RICOCHET);
         for (QWidget* w : ejectRows) {
-            form->setRowVisible(w, index != RICOCHET && ejects->isChecked());
+            form->setRowVisible(w, index != RICOCHET && ejects->checkState() != Qt::Unchecked);
         }
         dialog.adjustSize();
     };
     connect(motion, &QComboBox::currentIndexChanged, &dialog, showRows);
-    connect(ejects, &QCheckBox::toggled, &dialog, [&] { showRows(motion->currentIndex()); });
-    const bool hasBox = object->xDelta != 0 || object->yDelta != 0 || object->xMaxDifference != 0
-        || object->yMaxDifference != 0;
-    motion->setCurrentIndex(
-        object->ricochets                  ? RICOCHET
-            : !object->pathOffsets.empty() ? PATH
-            : hasBox                       ? BOX
-                                           : NONE);
+    connect(ejects, &QCheckBox::clicked, &dialog, [&] { showRows(motion->currentIndex()); });
+    motion->setCurrentIndex(motionDiffers ? DIFFERING : firstMotion);
     showRows(motion->currentIndex());
 
     QWidget* focus = motion;
@@ -785,11 +1003,11 @@ void MainWindow::editSpecialObject(SpecialField focusField)
         case SpecialField::YSpeed:
             if (motion->currentIndex() == RICOCHET) {
                 focus = ricochetSpeed;
-            } else if (motion->currentIndex() != PATH) {
+            } else if (motion->currentIndex() == PATH) {
+                focus = speed;
+            } else if (motion->currentIndex() != DIFFERING) {
                 motion->setCurrentIndex(BOX);
                 focus = ySpeed;
-            } else {
-                focus = speed;
             }
             break;
         case SpecialField::Spin:
@@ -805,42 +1023,25 @@ void MainWindow::editSpecialObject(SpecialField focusField)
     }
 
     if (dialog.exec() == QDialog::Accepted) {
-        SpecialObject result = *object;
-        result.xDelta = result.xMaxDifference = result.yDelta = result.yMaxDifference = 0;
-        result.pathOffsets.clear();
-        result.pathSpeed = 0;
-        result.pathLoops = false;
-        result.ricochets = false;
-        result.ricochetAngle = result.ricochetSpeed = result.timeToLive = 0;
-        if (motion->currentIndex() == PATH) {
-            result.pathOffsets = object->pathOffsets;
-            const QPointF newEnd(endX->value(), endY->value());
-            if (result.pathOffsets.empty()) {
-                result.pathOffsets.push_back(newEnd);
-            } else {
-                result.pathOffsets.back() = newEnd;
+        std::vector<SpecialObject> results;
+        for (std::size_t i = 0; i < objects.size(); ++i) {
+            SpecialProperties p = properties[i];
+            if (motion->currentIndex() != DIFFERING) {
+                p.motion = motion->currentIndex();
             }
-            result.pathSpeed = speed->value();
-            result.pathLoops = loop->isChecked();
-        } else if (motion->currentIndex() == BOX) {
-            result.xDelta = xSpeed->value();
-            result.xMaxDifference = xRange->value();
-            result.yDelta = ySpeed->value();
-            result.yMaxDifference = yRange->value();
-        } else if (motion->currentIndex() == RICOCHET) {
-            result.ricochets = true;
-            result.ricochetAngle = angle->value();
-            result.ricochetSpeed = ricochetSpeed->value();
-            result.timeToLive = timeToLive->value();
+            for (const auto& [field, box] : spinBoxes) {
+                if (!box->isDiffering()) {
+                    p.*field = box->propertyValue();
+                }
+            }
+            for (const auto& [field, box] : checkBoxes) {
+                if (box->checkState() != Qt::PartiallyChecked) {
+                    p.*field = box->checkState() == Qt::Checked;
+                }
+            }
+            results.push_back(withSpecialProperties(objects[i], p));
         }
-        result.ejects = motion->currentIndex() != RICOCHET && ejects->isChecked();
-        result.ejectAngle = ejectAngle->value();
-        result.ejectSpeed = ejectSpeed->value();
-        result.ejectPeriod = ejectPeriod->value();
-        result.ejectTimeToLive = ejectTimeToLive->value();
-        result.rotationDelta = spin->value();
-        result.gravity = gravity->value();
-        m_level.setSelectedSpecialObjectMotion(result);
+        m_level.setSelectedSpecialObjectsMotion(results);
         m_canvas->viewport()->update();
     }
 }
@@ -886,6 +1087,10 @@ void MainWindow::showHelp()
             "change where the path ends; right-click elsewhere to add points to it, or on a "
             "diamond to remove it. <b>Special Object Properties</b> sets its speed, and can "
             "make it go round a loop.</li>"
+            "<li><b>Double-click</b> a special object: edit its properties. To edit "
+            "several at once, select them and choose <b>Special Object Properties</b>; "
+            "fields which differ between them show <b>Differs</b>, and are only changed "
+            "if you change them</li>"
             "<li><b>Esc</b>: clear the selection</li>"
             "</ul>"
             "<p>Other keyboard shortcuts are shown in the menus.</p>")
