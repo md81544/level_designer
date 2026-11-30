@@ -183,12 +183,17 @@ right and 150 up.
 
 ## Ricochet
 
-A special object with a ricochet starts at the position it's drawn in, moving
-in a straight line, and bounces off walls (not breakables or other objects)
-without losing any speed, so an object inside a closed wall keeps bouncing
-around it for ever. Gravity (of other special objects) pulls it in the same
-way as the ship, so it can change its speed as well as its direction. Its
-`spin` (if any) doesn't affect how it bounces.
+A special object with a ricochet (e.g. a rock), called a ricochet for short,
+starts at the position it's drawn in, moving in a straight line, and bounces
+off walls without losing any speed, so a ricochet inside a closed wall keeps
+bouncing around it for ever. Gravity (of other special objects) pulls it in
+the same way as the ship, so it can change its speed as well as its
+direction. Its `spin` (if any) doesn't affect how it bounces.
+
+If it hits a breakable, it breaks it; if it hits the ship, it damages and
+knocks the ship, more so the faster it's going. Either way, it implodes. It
+also implodes when its time to live is up. It passes through everything
+else, including other special objects.
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
