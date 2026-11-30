@@ -75,7 +75,7 @@ struct FuelPosition {
 };
 
 struct SpecialObject {
-    // Bouncing within a box (unused if it has a path)
+    // Bouncing within a box (unused if it has a path or ricochets)
     double xDelta { 0 };
     double xMaxDifference { 0 };
     double yDelta { 0 };
@@ -89,6 +89,11 @@ struct SpecialObject {
     std::vector<QPointF> pathOffsets {};
     double pathSpeed { 0 };
     bool pathLoops { false };
+    // Moving freely, bouncing off walls (see LEVEL_FORMAT.md), e.g. a rock
+    bool ricochets { false };
+    double ricochetAngle { 0 }; // degrees anticlockwise; 0 is up
+    double ricochetSpeed { 0 };
+    double timeToLive { 0 }; // seconds; 0 means it lasts for ever
 };
 
 // The centre of a special object's lines (of their bounding box), from which
@@ -234,7 +239,7 @@ public:
     //
     // Moves the end of its path (the last point) so the object's centre goes
     // to pos, giving it a path if it doesn't have one (replacing any bouncing
-    // within a box)
+    // within a box or ricocheting)
     void setPathEndAt(QPointF pos);
     // Adds a point to the end of its path, if it has one
     void addPathPointAt(QPointF pos);
@@ -266,6 +271,7 @@ private:
     void drawObjects(QPainter& painter) const;
     void drawSpecialObjectBoundary(QPainter& painter, const SpecialObject& m, size_t idx) const;
     void drawSpecialObjectPath(QPainter& painter, const SpecialObject& m) const;
+    void drawRicochetDirection(QPainter& painter, const SpecialObject& m) const;
     // The selected special object, if exactly one is selected
     SpecialObject* singleSelectedSpecialObject();
     const SpecialObject* singleSelectedSpecialObject() const;

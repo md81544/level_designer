@@ -367,6 +367,27 @@ LevelData parseJson(const std::string& contents)
             }
             m.path = std::move(path);
         }
+        if (obj.contains("ricochet")) {
+            const std::string ricochetContext = context + ".ricochet";
+            const QJsonObject ricochetObj = getObject(obj.value("ricochet"), ricochetContext);
+            Ricochet ricochet;
+            ricochet.angle = getNumber(ricochetObj, "angle", 0, ricochetContext);
+            ricochet.speed = getNumber(ricochetObj, "speed", 0, ricochetContext);
+            if (ricochet.speed < 0) {
+                fail(ricochetContext, "\"speed\" can't be negative");
+            }
+            ricochet.timeToLive = getNumber(ricochetObj, "timeToLive", 0, ricochetContext);
+            if (ricochet.timeToLive < 0) {
+                fail(ricochetContext, "\"timeToLive\" can't be negative");
+            }
+            if (m.path.has_value()) {
+                fail(context, "can't have both a \"path\" and a \"ricochet\"");
+            }
+            if (m.speedX != 0 || m.rangeX != 0 || m.speedY != 0 || m.rangeY != 0) {
+                fail(context, "can't have both a \"ricochet\" and speedX/rangeX/speedY/rangeY");
+            }
+            m.ricochet = ricochet;
+        }
         level.specialObjects.push_back(std::move(m));
     }
     return level;
@@ -466,6 +487,14 @@ std::string toJson(const LevelData& level)
                 out << "], \"speed\": " << number(m.path->speed);
                 if (m.path->loop) {
                     out << ", \"loop\": true";
+                }
+                out << " }";
+            }
+            if (m.ricochet.has_value()) {
+                out << ",\n      \"ricochet\": { \"angle\": " << number(m.ricochet->angle)
+                    << ", \"speed\": " << number(m.ricochet->speed);
+                if (m.ricochet->timeToLive != 0) {
+                    out << ", \"timeToLive\": " << number(m.ricochet->timeToLive);
                 }
                 out << " }";
             }

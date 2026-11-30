@@ -139,16 +139,18 @@ it can be made of several separate pieces which break together (e.g.
 
 An obstruction which can move, spin and/or pull the ship with gravity (so it
 may be stationary). Its lines are given at their starting position, in arena
-coordinates. It can move in one of two ways:
+coordinates. It can move in one of three ways:
 
 - Bouncing within a box: `speedX`, `rangeX`, `speedY` and `rangeY`. Each axis
   moves back and forth independently, so unless the two take the same time to
   cover their ranges, it zigzags around the box.
 - Following a `path`: back and forth along a line, or a route of several
   lines, or round and round a loop.
+- Moving freely, with a [`ricochet`](#ricochet): e.g. a rock, which bounces off
+  walls and is pulled by gravity.
 
-An object can't have both a `path` and any of `speedX`, `rangeX`, `speedY` or
-`rangeY`.
+An object can only move in one of these ways, so it can't have more than one
+of: a `path`, a `ricochet`, or any of `speedX`, `rangeX`, `speedY` or `rangeY`.
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
@@ -158,6 +160,7 @@ An object can't have both a `path` and any of `speedX`, `rangeX`, `speedY` or
 | `speedY` | number | `0` | As `speedX`, vertically |
 | `rangeY` | number | `0` | As `rangeX`, vertically |
 | `path` | [Path](#path) | none | The path it follows, instead of bouncing within a box |
+| `ricochet` | [Ricochet](#ricochet) | none | How it moves freely, instead of bouncing within a box or following a path |
 | `spin` | number | `0` | Rotation about its centre per game tick, in degrees |
 | `gravity` | number | `0` | Strength of the object's pull on the ship, which acts within `gravity` × 25 units of it. 10 to 100 is a good range. |
 | `name` | string | none | An identifier, e.g. for debugging |
@@ -178,6 +181,21 @@ right and 150 up.
 | `speed` | number | `0` | Distance moved along the path per game tick |
 | `loop` | boolean | `false` | Whether to go round and round, rather than back and forth |
 
+## Ricochet
+
+A special object with a ricochet starts at the position it's drawn in, moving
+in a straight line, and bounces off walls (not breakables or other objects)
+without losing any speed, so an object inside a closed wall keeps bouncing
+around it for ever. Gravity (of other special objects) pulls it in the same
+way as the ship, so it can change its speed as well as its direction. Its
+`spin` (if any) doesn't affect how it bounces.
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `angle` | number | `0` | The direction it starts moving in, in degrees anticlockwise; 0 is up (as the ship's rotation) |
+| `speed` | number | `0` | Distance moved per game tick, to start with |
+| `timeToLive` | number | `0` | Seconds after the level starts until it disappears; 0 means it never does |
+
 ## Appearance (for reference)
 
 This is decided by the game, so isn't part of the format. It's listed here
@@ -189,6 +207,7 @@ because level_designer draws items the same way.
 | Breakables | 255, 150, 50 | 6 |
 | Decorations | 0, 90, 0 (slightly lighter than amaze's background grid, which is 0, 32, 0); level_designer, whose grid is brighter (0, 100, 0), draws them in 0, 170, 0 | 2 |
 | Special objects | 255, 172, 163 | 6 |
+| Special objects with a ricochet | 200, 170, 120 | 6 |
 | Exit (text "EXIT") | 52, 213, 235 | 6 |
 | Fuel (text "\*") | 255, 255, 0 | 12 |
 

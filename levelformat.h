@@ -79,9 +79,19 @@ struct Path {
     bool operator==(const Path&) const = default;
 };
 
+// A special object which moves freely, bouncing off walls without losing
+// speed, and pulled by gravity (e.g. a rock)
+struct Ricochet {
+    double angle { 0 }; // direction it starts moving in: degrees anticlockwise, 0 is up
+    double speed { 0 }; // distance per tick
+    double timeToLive { 0 }; // seconds until it disappears; 0 means it never does
+    bool operator==(const Ricochet&) const = default;
+};
+
 struct SpecialObject {
     std::vector<Polyline> lines;
-    // Bouncing within a box (each axis independently). Unused if there's a path.
+    // Bouncing within a box (each axis independently). Unused if there's a
+    // path or a ricochet.
     double speedX { 0 };
     double rangeX { 0 };
     double speedY { 0 };
@@ -90,6 +100,7 @@ struct SpecialObject {
     double gravity { 0 };
     std::optional<std::string> name;
     std::optional<Path> path;
+    std::optional<Ricochet> ricochet;
     bool operator==(const SpecialObject&) const = default;
 };
 

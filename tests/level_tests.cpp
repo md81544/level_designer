@@ -116,7 +116,9 @@ TEST_CASE("The editor saves what it loads, including rotations and thicknesses")
           "specialObjects": [
             { "lines": [ { "points": [[5, 5], [6, 6]] } ], "speedX": 0.5, "gravity": 20, "name": "m" },
             { "lines": [ { "points": [[5, 5], [6, 6]] } ],
-              "path": { "offsets": [[100, -50], [0, 200]], "speed": 0.75, "loop": true }, "spin": 1 }
+              "path": { "offsets": [[100, -50], [0, 200]], "speed": 0.75, "loop": true }, "spin": 1 },
+            { "lines": [ { "points": [[5, 5], [6, 6], [5, 6]], "closed": true } ],
+              "ricochet": { "angle": 30, "speed": 1.5, "timeToLive": 12.5 }, "spin": 2 }
           ]
         })";
     }
@@ -346,6 +348,52 @@ TEST_CASE("A special object's path can be set where clicked, dragged, and turns 
     level.selectAll(); // undo clears the selection
     REQUIRE(level.selectedSpecialObject().has_value());
     CHECK(level.selectedSpecialObject()->pathOffsets.size() == 1);
+}
+
+TEST_CASE("A special object can ricochet, replacing other motion, and its direction turns with it")
+{
+    TempFile square("ricochet_square.lvl");
+    {
+        // A 100 x 100 square centred on (250, 250)
+        std::ofstream out(square.path());
+        out << R"({ "formatVersion": 2,
+                    "walls": [ { "points": [[200, 200], [300, 200], [300, 300], [200, 300]], "closed": true } ] })";
+    }
+    Level level;
+    level.load(square.path());
+    level.changeMode(Mode::EDIT);
+    level.selectAll();
+    level.convertSelectionToSpecialObject();
+    REQUIRE(level.selectedSpecialObject().has_value());
+    level.setPathEndAt({ 450, 250 });
+    REQUIRE_FALSE(level.selectedSpecialObject()->pathOffsets.empty());
+
+    SpecialObject motion = *level.selectedSpecialObject();
+    motion.ricochets = true;
+    motion.ricochetAngle = 80;
+    motion.ricochetSpeed = 2;
+    motion.timeToLive = 5;
+    level.setSelectedSpecialObjectMotion(motion);
+    CHECK(level.selectedSpecialObject()->pathOffsets.empty());
+
+    // Turning it 90 degrees clockwise turns its direction too
+    level.beginTransform();
+    level.rotateSelection(90, level.selectionBounds()->center());
+    level.endTransform();
+    CHECK(level.selectedSpecialObject()->ricochetAngle == 350);
+
+    TempFile file("ricochet.lvl");
+    level.save(file.path());
+    const auto saved = levelformat::read(file.path());
+    REQUIRE(saved.specialObjects.size() == 1);
+    CHECK_FALSE(saved.specialObjects[0].path.has_value());
+    CHECK(saved.specialObjects[0].ricochet == levelformat::Ricochet { 350, 2, 5 });
+
+    // Giving it a path stops it ricocheting
+    level.setPathEndAt({ 450, 250 });
+    CHECK_FALSE(level.selectedSpecialObject()->ricochets);
+    level.save(file.path());
+    CHECK_FALSE(levelformat::read(file.path()).specialObjects[0].ricochet.has_value());
 }
 
 TEST_CASE("Selected lines can be made decorations and back again")

@@ -66,7 +66,11 @@ TEST_CASE("A level survives being written as JSON and read back")
     SpecialObject onPath;
     onPath.lines = { { { { 0, 0 }, { 1, 1 } } } };
     onPath.path = Path { { { 200, -150.5 }, { 0, 300 } }, 0.5, true };
-    level.specialObjects = { bouncing, SpecialObject { { { { { 0, 0 }, { 1, 1 } } } } }, onPath };
+    SpecialObject rock;
+    rock.lines = { { { { 0, 0 }, { 1, 1 }, { 0, 1 } }, true } };
+    rock.ricochet = Ricochet { 30.5, 1.25, 12.5 };
+    rock.spin = 2;
+    level.specialObjects = { bouncing, SpecialObject { { { { { 0, 0 }, { 1, 1 } } } } }, onPath, rock };
 
     CHECK(parseJson(toJson(level)) == level);
     CHECK(parse(toJson(level)) == level);
@@ -91,7 +95,13 @@ TEST_CASE("JSON is written in the documented layout, leaving out defaults")
     onPath.lines = { { { { 5, 6 }, { 7, 8 } } } };
     onPath.path = Path { { { 200, -150 } }, 0.5 };
     onPath.spin = 1;
-    level.specialObjects = { bouncing, onPath };
+    SpecialObject rock;
+    rock.lines = { { { { 9, 9 }, { 10, 10 } } } };
+    rock.ricochet = Ricochet { 45, 1.5, 10 };
+    SpecialObject immortalRock;
+    immortalRock.lines = { { { { 9, 9 }, { 10, 10 } } } };
+    immortalRock.ricochet = Ricochet { 0, 2 };
+    level.specialObjects = { bouncing, onPath, rock, immortalRock };
 
     CHECK(toJson(level) == R"({
   "formatVersion": 2,
@@ -126,6 +136,18 @@ TEST_CASE("JSON is written in the documented layout, leaving out defaults")
       ],
       "path": { "offsets": [[200, -150]], "speed": 0.5 },
       "spin": 1
+    },
+    {
+      "lines": [
+        { "points": [[9, 9], [10, 10]] }
+      ],
+      "ricochet": { "angle": 45, "speed": 1.5, "timeToLive": 10 }
+    },
+    {
+      "lines": [
+        { "points": [[9, 9], [10, 10]] }
+      ],
+      "ricochet": { "angle": 0, "speed": 2 }
     }
   ]
 }
@@ -204,6 +226,21 @@ TEST_CASE("Invalid level files are rejected with a helpful message")
     CHECK(
         specialError(R"("speedX": 1, "path": { "offsets": [[1, 2]] })")
         == "specialObjects[0]: can't have both a \"path\" and speedX/rangeX/speedY/rangeY");
+    CHECK(
+        specialError(R"("ricochet": { "angle": 10, "speed": -1 })")
+        == "specialObjects[0].ricochet: \"speed\" can't be negative");
+    CHECK(
+        specialError(R"("ricochet": { "speed": 1, "timeToLive": -5 })")
+        == "specialObjects[0].ricochet: \"timeToLive\" can't be negative");
+    CHECK(
+        specialError(R"("ricochet": [1, 2])")
+        == "specialObjects[0].ricochet: must be an object");
+    CHECK(
+        specialError(R"("path": { "offsets": [[1, 2]] }, "ricochet": { "speed": 1 })")
+        == "specialObjects[0]: can't have both a \"path\" and a \"ricochet\"");
+    CHECK(
+        specialError(R"("rangeY": 10, "ricochet": { "speed": 1 })")
+        == "specialObjects[0]: can't have both a \"ricochet\" and speedX/rangeX/speedY/rangeY");
     CHECK(
         error("!~0~0~1~2~3~Title")
         == "This level file is in the old format, which is no longer supported");

@@ -68,6 +68,8 @@ constexpr double DEFAULT_PATH_SPEED = 0.5;
 // Brighter than in amaze (see LEVEL_FORMAT.md), to show up against our brighter grid
 const QColor DECORATION_COLOUR { 0, 170, 0 };
 const QColor SPECIAL_OBJECT_GHOST_COLOUR { 255, 172, 163, 80 };
+// Special objects which ricochet (e.g. rocks), as in amaze (see LEVEL_FORMAT.md)
+const QColor RICOCHET_COLOUR { 200, 170, 120 };
 
 // Offsets are kept to whole units, like positions
 QPointF roundedOffset(QPointF offset)
@@ -183,6 +185,12 @@ void Level::load(const std::string& filename)
             obj.pathSpeed = m.path->speed;
             obj.pathLoops = m.path->loop;
         }
+        if (m.ricochet.has_value()) {
+            obj.ricochets = true;
+            obj.ricochetAngle = m.ricochet->angle;
+            obj.ricochetSpeed = m.ricochet->speed;
+            obj.timeToLive = m.ricochet->timeToLive;
+        }
         for (const auto& polyline : m.lines) {
             addLines(polyline, { 0, 0, 0, 0, 255, 172, 163 }, obj.lines);
         }
@@ -251,6 +259,10 @@ void Level::save(const std::string& filename)
                 path->offsets.push_back({ offset.x(), offset.y() });
             }
         }
+        std::optional<levelformat::Ricochet> ricochet;
+        if (m.ricochets) {
+            ricochet = levelformat::Ricochet { m.ricochetAngle, m.ricochetSpeed, m.timeToLive };
+        }
         data.specialObjects.push_back({ levelformat::toPolylines(segments),
                                        m.xDelta,
                                        m.xMaxDifference,
@@ -259,7 +271,8 @@ void Level::save(const std::string& filename)
                                        m.rotationDelta,
                                        m.gravity,
                                        m.name,
-                                       path });
+                                       path,
+                                       ricochet });
     };
     for (const auto& m : m_specialObjects) {
         addSpecialObject(m);
@@ -378,6 +391,10 @@ void Level::drawSpecialObjectBoundary(QPainter& painter, const SpecialObject& m,
             l.r = 255;
             l.g = 255;
             l.b = 255;
+        } else if (m.ricochets) {
+            l.r = RICOCHET_COLOUR.red();
+            l.g = RICOCHET_COLOUR.green();
+            l.b = RICOCHET_COLOUR.blue();
         }
         drawLine(painter, l);
     }
@@ -392,6 +409,14 @@ void Level::drawSpecialObjectBoundary(QPainter& painter, const SpecialObject& m,
             { maxRadius,
               distance(centre, QPointF(l.x0, l.y0)),
               distance(centre, QPointF(l.x1, l.y1)) });
+    }
+
+    if (m.ricochets) {
+        drawRicochetDirection(painter, m);
+        if (m.rotationDelta != 0) {
+            drawCircle(painter, maxRadius, centre.x(), centre.y());
+        }
+        return;
     }
 
     if (!m.pathOffsets.empty()) {
@@ -430,6 +455,28 @@ void Level::drawSpecialObjectBoundary(QPainter& painter, const SpecialObject& m,
         // It's just spinning, so a circle around it shows all possible positions
         drawCircle(painter, maxRadius, centre.x(), centre.y());
     }
+}
+
+void Level::drawRicochetDirection(QPainter& painter, const SpecialObject& m) const
+{
+    // An arrow from its centre in the direction it starts moving, as far as
+    // it goes in a quarter of a second (amaze runs at 120 ticks per second)
+    // but long enough to see
+    const QPointF centre = specialObjectCentre(m);
+    const double radians = m.ricochetAngle * std::numbers::pi / 180.0;
+    // The angle is anticlockwise from up, and y is down
+    const QPointF direction(-std::sin(radians), -std::cos(radians));
+    const double length = std::clamp(m.ricochetSpeed * 30, 30.0, 300.0);
+    const QPointF tip = centre + direction * length;
+    QPen pen = hairline(RICOCHET_COLOUR);
+    pen.setStyle(Qt::DashLine);
+    painter.setPen(pen);
+    painter.setBrush(Qt::NoBrush);
+    painter.drawLine(centre, tip);
+    const QPointF normal(-direction.y(), direction.x());
+    painter.setPen(hairline(RICOCHET_COLOUR));
+    painter.drawLine(tip, tip - direction * 8 + normal * 5);
+    painter.drawLine(tip, tip - direction * 8 - normal * 5);
 }
 
 void Level::drawSpecialObjectPath(QPainter& painter, const SpecialObject& m) const
@@ -1277,8 +1324,16 @@ bool Level::applyRotation(double degrees, QPointF centre)
     if (m_exitSelected && m_exitPosition.has_value()) {
         turn(m_exitPosition->r);
     }
-    // Paths turn with their objects
+    // Paths and ricochet directions turn with their objects
     for (std::size_t i : m_selectedSpecialObjects) {
+        if (m_specialObjects[i].ricochets) {
+            // Anticlockwise, in whole degrees, like the ship's rotation
+            double& angle = m_specialObjects[i].ricochetAngle;
+            angle = std::fmod(std::round(angle - degrees), 360.0);
+            if (angle < 0) {
+                angle += 360.0;
+            }
+        }
         for (QPointF& offset : m_specialObjects[i].pathOffsets) {
             offset = QPointF(
                 std::round(offset.x() * cosine - offset.y() * sine),
@@ -1414,7 +1469,15 @@ void Level::setSelectedSpecialObjectMotion(const SpecialObject& motion)
     obj.pathOffsets = motion.pathOffsets;
     obj.pathSpeed = motion.pathSpeed;
     obj.pathLoops = motion.pathLoops;
-    if (!obj.pathOffsets.empty()) {
+    obj.ricochets = motion.ricochets;
+    obj.ricochetAngle = motion.ricochetAngle;
+    obj.ricochetSpeed = motion.ricochetSpeed;
+    obj.timeToLive = motion.timeToLive;
+    if (obj.ricochets) {
+        // Ricocheting replaces a path or bouncing within a box
+        obj.pathOffsets.clear();
+        obj.xDelta = obj.xMaxDifference = obj.yDelta = obj.yMaxDifference = 0;
+    } else if (!obj.pathOffsets.empty()) {
         // A path replaces bouncing within a box
         obj.xDelta = obj.xMaxDifference = obj.yDelta = obj.yMaxDifference = 0;
     }
@@ -1450,6 +1513,7 @@ void Level::setPathEndAt(QPointF pos)
             m->pathSpeed = DEFAULT_PATH_SPEED;
         }
         m->xDelta = m->xMaxDifference = m->yDelta = m->yMaxDifference = 0;
+        m->ricochets = false;
     } else {
         m->pathOffsets.back() = offset;
     }

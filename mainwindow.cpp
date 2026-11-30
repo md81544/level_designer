@@ -639,7 +639,8 @@ void MainWindow::editSpecialObject(SpecialField focusField)
     enum Motion {
         NONE,
         PATH,
-        BOX
+        BOX,
+        RICOCHET
     };
 
     QDialog dialog(this);
@@ -654,7 +655,8 @@ void MainWindow::editSpecialObject(SpecialField focusField)
     };
 
     auto* motion = new QComboBox(&dialog);
-    motion->addItems({ "None", "Along a path", "Bouncing within a box" });
+    motion->addItems(
+        { "None", "Along a path", "Bouncing within a box", "Ricocheting off walls (e.g. a rock)" });
     form->addRow("Motion:", motion);
 
     // Path. The dialog edits the end of the path; there can be more points,
@@ -696,6 +698,17 @@ void MainWindow::editSpecialObject(SpecialField focusField)
     form->addRow("Y speed (per tick):", ySpeed);
     form->addRow("Y range, +/-:", yRange);
 
+    // Ricochet
+    auto* angle = spinBox(object->ricochetAngle, -360, 360);
+    auto* ricochetSpeed = spinBox(object->ricochets ? object->ricochetSpeed : 1, 0, 1000);
+    auto* timeToLive = spinBox(object->timeToLive, 0, 3600);
+    timeToLive->setSpecialValueText("For ever");
+    const auto ricochetRows = { static_cast<QWidget*>(angle), static_cast<QWidget*>(ricochetSpeed),
+                                static_cast<QWidget*>(timeToLive) };
+    form->addRow("Direction (degrees anticlockwise, 0 = up):", angle);
+    form->addRow("Speed (per tick):", ricochetSpeed);
+    form->addRow("Time to live (seconds):", timeToLive);
+
     auto* spin = spinBox(object->rotationDelta, -360, 360);
     auto* gravity = spinBox(object->gravity, -1000, 1000);
     form->addRow("Spin (degrees per tick):", spin);
@@ -713,12 +726,19 @@ void MainWindow::editSpecialObject(SpecialField focusField)
         for (QWidget* w : boxRows) {
             form->setRowVisible(w, index == BOX);
         }
+        for (QWidget* w : ricochetRows) {
+            form->setRowVisible(w, index == RICOCHET);
+        }
         dialog.adjustSize();
     };
     connect(motion, &QComboBox::currentIndexChanged, &dialog, showRows);
     const bool hasBox = object->xDelta != 0 || object->yDelta != 0 || object->xMaxDifference != 0
         || object->yMaxDifference != 0;
-    motion->setCurrentIndex(!object->pathOffsets.empty() ? PATH : hasBox ? BOX : NONE);
+    motion->setCurrentIndex(
+        object->ricochets              ? RICOCHET
+            : !object->pathOffsets.empty() ? PATH
+            : hasBox                       ? BOX
+                                           : NONE);
     showRows(motion->currentIndex());
 
     QWidget* focus = motion;
@@ -726,7 +746,9 @@ void MainWindow::editSpecialObject(SpecialField focusField)
         case SpecialField::Motion:
             break;
         case SpecialField::YSpeed:
-            if (motion->currentIndex() != PATH) {
+            if (motion->currentIndex() == RICOCHET) {
+                focus = ricochetSpeed;
+            } else if (motion->currentIndex() != PATH) {
                 motion->setCurrentIndex(BOX);
                 focus = ySpeed;
             } else {
@@ -751,6 +773,8 @@ void MainWindow::editSpecialObject(SpecialField focusField)
         result.pathOffsets.clear();
         result.pathSpeed = 0;
         result.pathLoops = false;
+        result.ricochets = false;
+        result.ricochetAngle = result.ricochetSpeed = result.timeToLive = 0;
         if (motion->currentIndex() == PATH) {
             result.pathOffsets = object->pathOffsets;
             const QPointF newEnd(endX->value(), endY->value());
@@ -766,6 +790,11 @@ void MainWindow::editSpecialObject(SpecialField focusField)
             result.xMaxDifference = xRange->value();
             result.yDelta = ySpeed->value();
             result.yMaxDifference = yRange->value();
+        } else if (motion->currentIndex() == RICOCHET) {
+            result.ricochets = true;
+            result.ricochetAngle = angle->value();
+            result.ricochetSpeed = ricochetSpeed->value();
+            result.timeToLive = timeToLive->value();
         }
         result.rotationDelta = spin->value();
         result.gravity = gravity->value();
