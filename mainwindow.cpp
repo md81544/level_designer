@@ -95,7 +95,7 @@ QString modeHint(Mode mode)
                        "steps), or a vertex to reshape. Right-click for more.")
                 .arg(CMD);
         case Mode::START:
-            return "Click to place the ship; it's then selected, so it can be moved or rotated.";
+            return "Click to place the ship; it's then selected, so it can be moved or rotated (double-click it to type an exact angle).";
         case Mode::EXIT:
             return "Click to place the exit; it's then selected, so it can be moved.";
         case Mode::FUEL:
@@ -348,6 +348,7 @@ MainWindow::MainWindow(int defaultWidth, int defaultHeight, const QString& fontF
     m_canvas->setChangedCallback([this] { updateUi(); });
     m_canvas->setSpecialObjectDoubleClickedCallback(
         [this] { editSpecialObject(SpecialField::Motion); });
+    m_canvas->setShipDoubleClickedCallback([this] { editShipAngle(); });
     m_canvas->setFocus();
 
     m_modeLabel = new QLabel(this);
@@ -475,6 +476,7 @@ void MainWindow::createMenus()
         = add(objectMenu, "Special Object &Properties...", { QKeySequence(Qt::Key_X) }, [this] {
               editSpecialObject(SpecialField::Motion);
           });
+    m_shipAngleAction = add(objectMenu, "Ship Start &Angle...", {}, [this] { editShipAngle(); });
     // Old shortcuts for editing individual properties, which open the same
     // dialog at the relevant field
     for (auto [key, field] : std::array<std::pair<Qt::Key, SpecialField>, 3> {
@@ -588,6 +590,7 @@ void MainWindow::updateUi()
     m_makeDecorationAction->setEnabled(m_level.canConvertSelectionToDecoration());
     m_makeWallsAction->setEnabled(m_level.canConvertSelectionToWalls());
     m_specialPropertiesAction->setEnabled(!m_level.selectedSpecialObjects().empty());
+    m_shipAngleAction->setEnabled(m_level.shipRotation().has_value());
 }
 
 // ---------------------------------------------------------------------------
@@ -855,6 +858,27 @@ void MainWindow::editIntroduction()
         &ok);
     if (ok) {
         m_level.setIntroduction(introduction.trimmed().toStdString());
+    }
+}
+
+void MainWindow::editShipAngle()
+{
+    const std::optional<unsigned> rotation = m_level.shipRotation();
+    if (!rotation.has_value()) {
+        return;
+    }
+    bool ok = false;
+    const int degrees = QInputDialog::getInt(
+        this,
+        "Ship Start Angle",
+        "Degrees anticlockwise (0 is pointing up):",
+        static_cast<int>(*rotation),
+        -359,
+        359,
+        1,
+        &ok);
+    if (ok) {
+        m_level.setShipRotation(degrees);
     }
 }
 

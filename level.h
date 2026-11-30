@@ -167,6 +167,11 @@ public:
     // ship or exit switches to EDIT mode and selects it, so it can be moved
     // or rotated.
     void placeShip(QPointF pos);
+    // The ship's starting rotation (whole degrees anticlockwise; 0 is
+    // pointing up), if it's been placed
+    std::optional<unsigned> shipRotation() const;
+    // Sets it (if the ship has been placed), taken modulo 360, as one undo step
+    void setShipRotation(int degrees);
     void placeExit(QPointF pos);
     void addFuel(QPointF pos);
     // Adds a standard ricochet object (e.g. a rock) centred on pos: a small
@@ -187,6 +192,7 @@ public:
     bool isItemAt(QPointF pos, float zoomLevel) const;
     bool isSelectedItemAt(QPointF pos, float zoomLevel) const;
     bool isSpecialObjectAt(QPointF pos, float zoomLevel) const;
+    bool isShipAt(QPointF pos, float zoomLevel) const;
     // Selects just the item at pos (if any)
     void selectOnlyItemAt(QPointF pos, float zoomLevel, bool singleLine);
     // Selects the items entirely inside the rectangle, adding to the existing

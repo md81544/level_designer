@@ -982,6 +982,27 @@ void Level::placeShip(QPointF w)
     m_shipSelected = true;
 }
 
+std::optional<unsigned> Level::shipRotation() const
+{
+    if (!m_startPosition.has_value()) {
+        return std::nullopt;
+    }
+    return m_startPosition->r;
+}
+
+void Level::setShipRotation(int degrees)
+{
+    if (!m_startPosition.has_value()) {
+        return;
+    }
+    const unsigned rotation = static_cast<unsigned>(((degrees % 360) + 360) % 360);
+    if (rotation == m_startPosition->r) {
+        return;
+    }
+    checkpoint();
+    m_startPosition->r = rotation;
+}
+
 void Level::placeExit(QPointF w)
 {
     // As for the ship
@@ -1115,6 +1136,12 @@ bool Level::isSpecialObjectAt(QPointF pos, float zoomLevel) const
 {
     const auto item = itemAt(pos, zoomLevel);
     return item.has_value() && item->type == Item::Type::SPECIAL_OBJECT;
+}
+
+bool Level::isShipAt(QPointF pos, float zoomLevel) const
+{
+    const auto item = itemAt(pos, zoomLevel);
+    return item.has_value() && item->type == Item::Type::SHIP;
 }
 
 QSizeF Level::exitHalfSize() const

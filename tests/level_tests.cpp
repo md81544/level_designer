@@ -634,3 +634,29 @@ TEST_CASE("The introduction can be set, undone and saved")
     CHECK(level.introduction() == "<p>Hello</p>");
     CHECK_FALSE(level.isDirty());
 }
+
+TEST_CASE("The ship's starting angle can be set exactly, undone and saved")
+{
+    Level level;
+    CHECK_FALSE(level.shipRotation().has_value());
+    level.setShipRotation(45); // no ship yet: nothing happens
+    CHECK_FALSE(level.canUndo());
+
+    level.placeShip({ 100, 200 });
+    CHECK(level.isShipAt({ 100, 200 }, 1.0f));
+    CHECK(level.shipRotation() == 0u);
+    level.setShipRotation(37);
+    CHECK(level.shipRotation() == 37u);
+    level.setShipRotation(-90); // clockwise, stored anticlockwise
+    CHECK(level.shipRotation() == 270u);
+    level.setShipRotation(450);
+    CHECK(level.shipRotation() == 90u);
+
+    TempFile file("ship_angle.lvl");
+    level.save(file.path());
+    REQUIRE(levelformat::read(file.path()).ship.has_value());
+    CHECK(levelformat::read(file.path()).ship->rotation == 90);
+
+    level.undo();
+    CHECK(level.shipRotation() == 270u);
+}

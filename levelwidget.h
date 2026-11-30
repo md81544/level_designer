@@ -43,6 +43,8 @@ public:
     // Called when a special object is double-clicked in EDIT mode (it's
     // selected by then), e.g. to edit its properties
     void setSpecialObjectDoubleClickedCallback(std::function<void()> callback);
+    // Likewise for the ship, e.g. to set its starting angle
+    void setShipDoubleClickedCallback(std::function<void()> callback);
 
     // Actions added to the end of the context menu (e.g. operations on the selection)
     void setContextMenuActions(QList<QAction*> actions);
@@ -95,6 +97,7 @@ private:
     Level& m_level;
     std::function<void()> m_changedCallback;
     std::function<void()> m_specialObjectDoubleClickedCallback;
+    std::function<void()> m_shipDoubleClickedCallback;
     QList<QAction*> m_contextMenuActions;
     // What the open context menu applies to, so it can be highlighted
     // (workspace coordinates)

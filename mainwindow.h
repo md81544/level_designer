@@ -64,6 +64,7 @@ private:
         Gravity
     };
     void editSpecialObject(SpecialField focusField);
+    void editShipAngle();
     void showHelp();
 
     Level m_level;
@@ -83,6 +84,7 @@ private:
     QAction* m_makeDecorationAction { nullptr };
     QAction* m_makeWallsAction { nullptr };
     QAction* m_specialPropertiesAction { nullptr };
+    QAction* m_shipAngleAction { nullptr };
 };
 
 } // namespace mgo
