@@ -5,10 +5,10 @@
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
-#include <QCloseEvent>
-#include <QDialog>
 #include <QCheckBox>
+#include <QCloseEvent>
 #include <QComboBox>
+#include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QDoubleSpinBox>
@@ -65,6 +65,8 @@ QString modeName(Mode mode)
             return "Special Object";
         case Mode::RICOCHET:
             return "Ricochet Object";
+        case Mode::EJECTOR:
+            return "Ejector";
         case Mode::POLYGON_CENTRE:
         case Mode::POLYGON_RADIUS:
             return "Polygon";
@@ -85,9 +87,10 @@ QString modeHint(Mode mode)
             return "Click to start a line, then click to add each point. Right-click finishes "
                    "the object; Esc returns to Select.";
         case Mode::EDIT:
-            return QString("Click or drag a box to select (%1 adds to the selection). Drag the "
-                           "selection to move it, its handle to rotate it (Shift: 15\u00b0 "
-                           "steps), or a vertex to reshape. Right-click for more.")
+            return QString(
+                       "Click or drag a box to select (%1 adds to the selection). Drag the "
+                       "selection to move it, its handle to rotate it (Shift: 15\u00b0 "
+                       "steps), or a vertex to reshape. Right-click for more.")
                 .arg(CMD);
         case Mode::START:
             return "Click to place the ship; it's then selected, so it can be moved or rotated.";
@@ -98,6 +101,9 @@ QString modeHint(Mode mode)
         case Mode::RICOCHET:
             return "Click to place a ricochet object; it's then selected, so its direction and "
                    "speed can be set with Special Object Properties.";
+        case Mode::EJECTOR:
+            return "Click to place an ejector; it's then selected, so it can be rotated, and what "
+                   "it ejects set with Special Object Properties.";
         case Mode::POLYGON_CENTRE:
             return "Click to place the polygon's centre.";
         case Mode::POLYGON_RADIUS:
@@ -136,7 +142,8 @@ MainWindow::MainWindow(int defaultWidth, int defaultHeight, const QString& fontF
     m_modeLabel = new QLabel(this);
     m_snapLabel = new QLabel(this);
     m_positionLabel = new QLabel(this);
-    m_positionLabel->setMinimumWidth(m_positionLabel->fontMetrics().horizontalAdvance("0000, 0000"));
+    m_positionLabel->setMinimumWidth(
+        m_positionLabel->fontMetrics().horizontalAdvance("0000, 0000"));
     statusBar()->addPermanentWidget(m_modeLabel);
     statusBar()->addPermanentWidget(m_snapLabel);
     statusBar()->addPermanentWidget(m_positionLabel);
@@ -190,10 +197,9 @@ void MainWindow::createMenus()
     QMenu* editMenu = menuBar()->addMenu("&Edit");
     m_undoAction = add(editMenu, "&Undo", { QKeySequence::Undo }, [this] { m_level.undo(); });
     m_redoAction = add(
-        editMenu,
-        "&Redo",
-        { QKeySequence::Redo, QKeySequence(Qt::CTRL | Qt::Key_Y) },
-        [this] { m_level.redo(); });
+        editMenu, "&Redo", { QKeySequence::Redo, QKeySequence(Qt::CTRL | Qt::Key_Y) }, [this] {
+            m_level.redo();
+        });
     editMenu->addSeparator();
     m_deleteAction = add(
         editMenu,
@@ -227,12 +233,12 @@ void MainWindow::createMenus()
     addMode(insertMenu, "&Decoration", QKeySequence(Qt::SHIFT | Qt::Key_D), Mode::DECORATION);
     addMode(insertMenu, "Special &Object", QKeySequence(Qt::SHIFT | Qt::Key_V), Mode::SPECIAL);
     addMode(insertMenu, "&Ricochet Object", QKeySequence(Qt::SHIFT | Qt::Key_R), Mode::RICOCHET);
+    addMode(insertMenu, "E&jector", QKeySequence(Qt::SHIFT | Qt::Key_J), Mode::EJECTOR);
     // Polygon asks for the number of sides first, so isn't a plain mode change
-    QAction* polygonAction = add(
-        insertMenu,
-        "&Polygon...",
-        { QKeySequence(Qt::SHIFT | Qt::Key_P) },
-        [this] { choosePolygon(); });
+    QAction* polygonAction
+        = add(insertMenu, "&Polygon...", { QKeySequence(Qt::SHIFT | Qt::Key_P) }, [this] {
+              choosePolygon();
+          });
     polygonAction->setCheckable(true);
     modeGroup->addAction(polygonAction);
     m_modeActions[Mode::POLYGON_CENTRE] = polygonAction;
@@ -244,26 +250,20 @@ void MainWindow::createMenus()
     // Object: operations on the selection
     QMenu* objectMenu = menuBar()->addMenu("&Object");
     m_makeSpecialAction = add(
-        objectMenu,
-        "&Make Special Object from Selection",
-        { QKeySequence(Qt::Key_V) },
-        [this] { m_level.convertSelectionToSpecialObject(); });
-    m_makeDecorationAction = add(
-        objectMenu,
-        "Make &Decoration from Selection",
-        {},
-        [this] { m_level.convertSelectionToDecoration(); });
-    m_makeWallsAction = add(
-        objectMenu,
-        "Make &Solid Lines from Selection",
-        {},
-        [this] { m_level.convertSelectionToWalls(); });
+        objectMenu, "&Make Special Object from Selection", { QKeySequence(Qt::Key_V) }, [this] {
+            m_level.convertSelectionToSpecialObject();
+        });
+    m_makeDecorationAction = add(objectMenu, "Make &Decoration from Selection", {}, [this] {
+        m_level.convertSelectionToDecoration();
+    });
+    m_makeWallsAction = add(objectMenu, "Make &Solid Lines from Selection", {}, [this] {
+        m_level.convertSelectionToWalls();
+    });
     objectMenu->addSeparator();
-    m_specialPropertiesAction = add(
-        objectMenu,
-        "Special Object &Properties...",
-        { QKeySequence(Qt::Key_X) },
-        [this] { editSpecialObject(SpecialField::Motion); });
+    m_specialPropertiesAction
+        = add(objectMenu, "Special Object &Properties...", { QKeySequence(Qt::Key_X) }, [this] {
+              editSpecialObject(SpecialField::Motion);
+          });
     // Old shortcuts for editing individual properties, which open the same
     // dialog at the relevant field
     for (auto [key, field] : std::array<std::pair<Qt::Key, SpecialField>, 3> {
@@ -293,32 +293,32 @@ void MainWindow::createMenus()
           m_modeActions.at(Mode::DECORATION),
           m_modeActions.at(Mode::SPECIAL),
           m_modeActions.at(Mode::RICOCHET),
+          m_modeActions.at(Mode::EJECTOR),
           m_modeActions.at(Mode::POLYGON_CENTRE),
           separator(),
           m_modeActions.at(Mode::FUEL),
           m_modeActions.at(Mode::START),
           m_modeActions.at(Mode::EXIT) });
-    m_canvas->setContextMenuActions({ m_deleteAction,
-                                      m_makeSpecialAction,
-                                      m_makeDecorationAction,
-                                      m_makeWallsAction,
-                                      m_specialPropertiesAction,
-                                      separator(),
-                                      selectAllAction,
-                                      separator(),
-                                      m_modeActions.at(Mode::EDIT),
-                                      contextInsertMenu->menuAction() });
+    m_canvas->setContextMenuActions(
+        { m_deleteAction,
+          m_makeSpecialAction,
+          m_makeDecorationAction,
+          m_makeWallsAction,
+          m_specialPropertiesAction,
+          separator(),
+          selectAllAction,
+          separator(),
+          m_modeActions.at(Mode::EDIT),
+          contextInsertMenu->menuAction() });
 
     // View
     QMenu* viewMenu = menuBar()->addMenu("&View");
-    add(viewMenu,
-        "Zoom &In",
-        { QKeySequence::ZoomIn, QKeySequence(Qt::Key_Equal) },
-        [this] { m_canvas->zoomIn(); });
-    add(viewMenu,
-        "Zoom &Out",
-        { QKeySequence::ZoomOut, QKeySequence(Qt::Key_Minus) },
-        [this] { m_canvas->zoomOut(); });
+    add(viewMenu, "Zoom &In", { QKeySequence::ZoomIn, QKeySequence(Qt::Key_Equal) }, [this] {
+        m_canvas->zoomIn();
+    });
+    add(viewMenu, "Zoom &Out", { QKeySequence::ZoomOut, QKeySequence(Qt::Key_Minus) }, [this] {
+        m_canvas->zoomOut();
+    });
     editMenu->addSeparator();
     QMenu* snapMenu = editMenu->addMenu("S&nap To");
     auto* snapGroup = new QActionGroup(this);
@@ -343,7 +343,8 @@ void MainWindow::createMenus()
 void MainWindow::updateUi()
 {
     const std::string& fileName = m_level.fileName();
-    QString title = fileName.empty() ? "Untitled" : QFileInfo(QString::fromStdString(fileName)).fileName();
+    QString title
+        = fileName.empty() ? "Untitled" : QFileInfo(QString::fromStdString(fileName)).fileName();
     title += "[*]";
     if (!m_level.description().empty()) {
         title += " - " + QString::fromStdString(m_level.description());
@@ -352,7 +353,8 @@ void MainWindow::updateUi()
     setWindowFilePath(QString::fromStdString(fileName));
     setWindowModified(m_level.isDirty());
 
-    const Mode mode = m_level.mode() == Mode::POLYGON_RADIUS ? Mode::POLYGON_CENTRE : m_level.mode();
+    const Mode mode
+        = m_level.mode() == Mode::POLYGON_RADIUS ? Mode::POLYGON_CENTRE : m_level.mode();
     m_modeActions.at(mode)->setChecked(true);
     m_snapActions.at(m_level.snapMode())->setChecked(true);
 
@@ -397,7 +399,8 @@ bool MainWindow::loadFile(const QString& fileName)
     // Keep the user's editing preferences
     level.setSnapMode(m_level.snapMode());
     level.setPolygonSides(m_level.polygonSides());
-    level.changeMode(m_level.mode() == Mode::POLYGON_RADIUS ? Mode::POLYGON_CENTRE : m_level.mode());
+    level.changeMode(
+        m_level.mode() == Mode::POLYGON_RADIUS ? Mode::POLYGON_CENTRE : m_level.mode());
     m_level = std::move(level);
     QSettings().setValue(LAST_DIRECTORY, QFileInfo(path).absolutePath());
     if (QFileInfo::exists(path)) { // else it's a new file, to be created on save
@@ -461,8 +464,7 @@ void MainWindow::openRecentFile(const QString& fileName)
         return;
     }
     if (!QFileInfo::exists(fileName)) {
-        QMessageBox::warning(
-            this, "Open Recent", QString("%1 no longer exists.").arg(fileName));
+        QMessageBox::warning(this, "Open Recent", QString("%1 no longer exists.").arg(fileName));
         QStringList files = QSettings().value(RECENT_FILES).toStringList();
         files.removeAll(fileName);
         QSettings().setValue(RECENT_FILES, files);
@@ -533,8 +535,7 @@ bool MainWindow::saveAs()
     if (!m_level.fileName().empty()) {
         dir = QString::fromStdString(m_level.fileName());
     }
-    QString fileName
-        = QFileDialog::getSaveFileName(this, "Save Level", dir, "Level files (*.lvl)");
+    QString fileName = QFileDialog::getSaveFileName(this, "Save Level", dir, "Level files (*.lvl)");
     if (fileName.isEmpty()) {
         return false;
     }
@@ -686,8 +687,10 @@ void MainWindow::editSpecialObject(SpecialField focusField)
     endY->setDecimals(0);
     auto* loop = new QCheckBox("Go round and round (rather than back and forth)", &dialog);
     loop->setChecked(object->pathLoops);
-    const auto pathRows = { static_cast<QWidget*>(speed), static_cast<QWidget*>(endX),
-                            static_cast<QWidget*>(endY), static_cast<QWidget*>(loop) };
+    const auto pathRows = { static_cast<QWidget*>(speed),
+                            static_cast<QWidget*>(endX),
+                            static_cast<QWidget*>(endY),
+                            static_cast<QWidget*>(loop) };
     form->addRow("Speed (per tick):", speed);
     form->addRow("Path end, across (grid square = 50):", endX);
     form->addRow("Path end, down:", endY);
@@ -698,8 +701,10 @@ void MainWindow::editSpecialObject(SpecialField focusField)
     auto* xRange = spinBox(object->xMaxDifference, 0, 2000);
     auto* ySpeed = spinBox(object->yDelta, -1000, 1000);
     auto* yRange = spinBox(object->yMaxDifference, 0, 2000);
-    const auto boxRows = { static_cast<QWidget*>(xSpeed), static_cast<QWidget*>(xRange),
-                           static_cast<QWidget*>(ySpeed), static_cast<QWidget*>(yRange) };
+    const auto boxRows = { static_cast<QWidget*>(xSpeed),
+                           static_cast<QWidget*>(xRange),
+                           static_cast<QWidget*>(ySpeed),
+                           static_cast<QWidget*>(yRange) };
     form->addRow("X speed (per tick):", xSpeed);
     form->addRow("X range, +/- (grid square = 50):", xRange);
     form->addRow("Y speed (per tick):", ySpeed);
@@ -710,7 +715,8 @@ void MainWindow::editSpecialObject(SpecialField focusField)
     auto* ricochetSpeed = spinBox(object->ricochets ? object->ricochetSpeed : 1, 0, 1000);
     auto* timeToLive = spinBox(object->timeToLive, 0, 3600);
     timeToLive->setSpecialValueText("For ever");
-    const auto ricochetRows = { static_cast<QWidget*>(angle), static_cast<QWidget*>(ricochetSpeed),
+    const auto ricochetRows = { static_cast<QWidget*>(angle),
+                                static_cast<QWidget*>(ricochetSpeed),
                                 static_cast<QWidget*>(timeToLive) };
     form->addRow("Direction (degrees anticlockwise, 0 = up):", angle);
     form->addRow("Speed (per tick):", ricochetSpeed);
@@ -724,7 +730,8 @@ void MainWindow::editSpecialObject(SpecialField focusField)
     auto* ejectPeriod = spinBox(object->ejectPeriod, 0.01, 3600);
     auto* ejectTimeToLive = spinBox(object->ejectTimeToLive, 0, 3600);
     ejectTimeToLive->setSpecialValueText("For ever");
-    const auto ejectRows = { static_cast<QWidget*>(ejectAngle), static_cast<QWidget*>(ejectSpeed),
+    const auto ejectRows = { static_cast<QWidget*>(ejectAngle),
+                             static_cast<QWidget*>(ejectSpeed),
                              static_cast<QWidget*>(ejectPeriod),
                              static_cast<QWidget*>(ejectTimeToLive) };
     form->addRow("", ejects);
@@ -765,7 +772,7 @@ void MainWindow::editSpecialObject(SpecialField focusField)
     const bool hasBox = object->xDelta != 0 || object->yDelta != 0 || object->xMaxDifference != 0
         || object->yMaxDifference != 0;
     motion->setCurrentIndex(
-        object->ricochets              ? RICOCHET
+        object->ricochets                  ? RICOCHET
             : !object->pathOffsets.empty() ? PATH
             : hasBox                       ? BOX
                                            : NONE);
@@ -843,44 +850,45 @@ void MainWindow::showHelp()
     QMessageBox::information(
         this,
         "Mouse and Keyboard",
-        QString("<p>Choose what to insert from the <b>Insert</b> menu, or <b>Edit &gt; "
-                "Select</b> to select existing items. The status bar shows how to use the "
-                "current mode.</p>"
-                "<ul>"
-                "<li><b>Mouse wheel / trackpad</b>: scroll (<b>Shift + wheel</b> scrolls "
-                "sideways)</li>"
-                "<li><b>%1 + wheel</b> or <b>pinch</b>: zoom</li>"
-                "<li><b>Shift + move mouse</b>: scroll the view</li>"
-                "<li><b>Right-click</b>: stop drawing the current line</li>"
-                "<li><b>Esc</b>: return to <b>Select</b> (finishing anything being drawn)</li>"
-                "<li><b>Right-click</b> (when not drawing): menu of things to do with the line or "
-                "vertex clicked, and the selection</li>"
-                "</ul>"
-                "<p>When selecting (<b>Edit &gt; Select</b>):</p>"
-                "<ul>"
-                "<li><b>Click</b>: select an item; clicking a line selects all the lines "
-                "connected to it</li>"
-                "<li><b>%2-click</b>: select a single line</li>"
-                "<li><b>%1-click</b>: add an item to (or remove it from) the selection</li>"
-                "<li><b>Drag from empty space</b>: select everything inside the box "
-                "(<b>%1</b> to add to the selection)</li>"
-                "<li><b>Drag the selection</b>, or use the <b>arrow keys</b>: move it</li>"
-                "<li><b>Drag the round handle</b> above the selection: rotate it (hold "
-                "<b>Shift</b> for 15&deg; steps)</li>"
-                "<li><b>Drag a square handle</b> at the end of a selected line: move that "
-                "vertex, and the ends of all the lines meeting there (snapping as when "
-                "drawing)</li>"
-                "<li>To reshape a closed shape, right-click a line and choose <b>Split Line "
-                "Here</b> to add a vertex, then drag it; <b>Join Lines Here</b> on a vertex "
-                "removes it</li>"
-                "<li>To make a special object follow a path, select it, right-click where it "
-                "should go and choose <b>Move Here and Back</b>. Drag the diamond handle to "
-                "change where the path ends; right-click elsewhere to add points to it, or on a "
-                "diamond to remove it. <b>Special Object Properties</b> sets its speed, and can "
-                "make it go round a loop.</li>"
-                "<li><b>Esc</b>: clear the selection</li>"
-                "</ul>"
-                "<p>Other keyboard shortcuts are shown in the menus.</p>")
+        QString(
+            "<p>Choose what to insert from the <b>Insert</b> menu, or <b>Edit &gt; "
+            "Select</b> to select existing items. The status bar shows how to use the "
+            "current mode.</p>"
+            "<ul>"
+            "<li><b>Mouse wheel / trackpad</b>: scroll (<b>Shift + wheel</b> scrolls "
+            "sideways)</li>"
+            "<li><b>%1 + wheel</b> or <b>pinch</b>: zoom</li>"
+            "<li><b>Shift + move mouse</b>: scroll the view</li>"
+            "<li><b>Right-click</b>: stop drawing the current line</li>"
+            "<li><b>Esc</b>: return to <b>Select</b> (finishing anything being drawn)</li>"
+            "<li><b>Right-click</b> (when not drawing): menu of things to do with the line or "
+            "vertex clicked, and the selection</li>"
+            "</ul>"
+            "<p>When selecting (<b>Edit &gt; Select</b>):</p>"
+            "<ul>"
+            "<li><b>Click</b>: select an item; clicking a line selects all the lines "
+            "connected to it</li>"
+            "<li><b>%2-click</b>: select a single line</li>"
+            "<li><b>%1-click</b>: add an item to (or remove it from) the selection</li>"
+            "<li><b>Drag from empty space</b>: select everything inside the box "
+            "(<b>%1</b> to add to the selection)</li>"
+            "<li><b>Drag the selection</b>, or use the <b>arrow keys</b>: move it</li>"
+            "<li><b>Drag the round handle</b> above the selection: rotate it (hold "
+            "<b>Shift</b> for 15&deg; steps)</li>"
+            "<li><b>Drag a square handle</b> at the end of a selected line: move that "
+            "vertex, and the ends of all the lines meeting there (snapping as when "
+            "drawing)</li>"
+            "<li>To reshape a closed shape, right-click a line and choose <b>Split Line "
+            "Here</b> to add a vertex, then drag it; <b>Join Lines Here</b> on a vertex "
+            "removes it</li>"
+            "<li>To make a special object follow a path, select it, right-click where it "
+            "should go and choose <b>Move Here and Back</b>. Drag the diamond handle to "
+            "change where the path ends; right-click elsewhere to add points to it, or on a "
+            "diamond to remove it. <b>Special Object Properties</b> sets its speed, and can "
+            "make it go round a loop.</li>"
+            "<li><b>Esc</b>: clear the selection</li>"
+            "</ul>"
+            "<p>Other keyboard shortcuts are shown in the menus.</p>")
             .arg(CMD, ALT));
 }
 

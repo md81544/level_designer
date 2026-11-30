@@ -27,6 +27,7 @@ enum class Mode {
     FUEL,
     SPECIAL, // special objects (which can move, spin and/or have gravity)
     RICOCHET, // clicking places a standard ricochet object (see placeRicochetObject())
+    EJECTOR, // clicking places a standard ejector (see placeEjector())
     POLYGON_CENTRE,
     POLYGON_RADIUS
 };
@@ -173,6 +174,11 @@ public:
     // ordinary special object, so its motion can then be edited. Like placing
     // the ship, this switches to EDIT mode and selects it.
     void placeRicochetObject(QPointF pos);
+    // Adds a standard ejector centred on pos: machinery three times the size
+    // of a ricochet object, shaped like a tube on a thicker base, which ejects
+    // ricochets upwards out of the tube. Like placeRicochetObject(), it's an
+    // ordinary special object, and is selected in EDIT mode.
+    void placeEjector(QPointF pos);
 
     // Selection (in EDIT mode). Any number of lines, special objects and fuel,
     // the exit and the ship can be selected.
@@ -276,14 +282,20 @@ public:
     void redo();
 
 private:
-    void drawLine(QPainter& painter, const Line& line, std::optional<std::size_t> idx = std::nullopt)
-        const;
+    void drawLine(
+        QPainter& painter,
+        const Line& line,
+        std::optional<std::size_t> idx = std::nullopt) const;
     void drawGridLines(QPainter& painter) const;
     void drawEdits(QPainter& painter) const;
     void drawObjects(QPainter& painter) const;
     void drawSpecialObjectBoundary(QPainter& painter, const SpecialObject& m, size_t idx) const;
     void drawSpecialObjectPath(QPainter& painter, const SpecialObject& m) const;
     void drawRicochetDirection(QPainter& painter, const SpecialObject& m) const;
+    // Adds m with the given outline (a closed shape, relative to pos), kept on
+    // the map, then selects it in EDIT mode
+    void
+    placeStandardSpecialObject(SpecialObject m, const std::vector<QPointF>& outline, QPointF pos);
     // An arrow from its edge, in the direction it ejects ricochets
     void drawEjectorDirection(QPainter& painter, const SpecialObject& m, double radius) const;
     // The selected special object, if exactly one is selected
@@ -322,10 +334,12 @@ private:
     void highlightGridVertex(QPointF pos);
     // Ignores lines with an end at exclude (if given)
     void highlightNearestLinePoint(
-        QPointF pos, std::optional<std::pair<unsigned, unsigned>> exclude = std::nullopt);
+        QPointF pos,
+        std::optional<std::pair<unsigned, unsigned>> exclude = std::nullopt);
     // Sets m_currentNearestSnapPoint to what pos snaps to, according to the snap mode
     void updateSnapPoint(
-        QPointF pos, std::optional<std::pair<unsigned, unsigned>> exclude = std::nullopt);
+        QPointF pos,
+        std::optional<std::pair<unsigned, unsigned>> exclude = std::nullopt);
     // Index of the line nearest pos, if within hit testing distance; unlike
     // lineUnderCursor(), this is the nearest rather than the first
     std::optional<std::size_t> nearestLine(QPointF pos, float zoomLevel) const;

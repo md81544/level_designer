@@ -4,8 +4,8 @@
 #include <QAction>
 #include <QCursor>
 #include <QKeyEvent>
-#include <QMenu>
 #include <QLineF>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QNativeGestureEvent>
 #include <QPainter>
@@ -216,7 +216,8 @@ void LevelWidget::zoomBy(double factor, QPointF anchor)
     const QSize size = maximumViewportSize();
     const double minZoom = MIN_VIEW_WIDTH / std::max(size.width(), 1);
     const double maxZoom = std::max(
-        MAX_ZOOM, static_cast<double>(Level::MAP_SIZE) / std::max(std::min(size.width(), size.height()), 1));
+        MAX_ZOOM,
+        static_cast<double>(Level::MAP_SIZE) / std::max(std::min(size.width(), size.height()), 1));
     m_zoom = std::clamp(m_zoom * factor, minZoom, maxZoom);
     m_centre = anchorOnWorkspace - (anchor - viewportCentre()) * m_zoom;
     viewChanged();
@@ -365,7 +366,8 @@ void LevelWidget::updateCursor(QPointF viewportPos)
             && (m_level.vertexAt(toMap(viewportPos), m_zoom, true).has_value()
                 || m_level.pathPointAt(toMap(viewportPos), m_zoom).has_value()))) {
         shape = Qt::SizeAllCursor;
-    } else if (m_drag == Drag::Rotate || (m_drag == Drag::None && isOnRotationHandle(viewportPos))) {
+    } else if (
+        m_drag == Drag::Rotate || (m_drag == Drag::None && isOnRotationHandle(viewportPos))) {
         shape = Qt::PointingHandCursor;
     } else if (
         m_drag == Drag::None && m_level.mode() == Mode::EDIT
@@ -413,7 +415,8 @@ void LevelWidget::mouseMoveEvent(QMouseEvent* event)
         } else if (m_drag == Drag::Rotate) {
             const QPointF centre = toViewport(m_rotationCentre);
             auto angle = [&centre](QPointF p) {
-                return std::atan2(p.y() - centre.y(), p.x() - centre.x()) * 180.0 / std::numbers::pi;
+                return std::atan2(p.y() - centre.y(), p.x() - centre.x()) * 180.0
+                    / std::numbers::pi;
             };
             double degrees = angle(pos) - angle(m_dragStart);
             if (event->modifiers().testFlag(Qt::ShiftModifier)) {
@@ -470,12 +473,14 @@ void LevelWidget::mousePressEvent(QMouseEvent* event)
             if (isOnRotationHandle(pos)) {
                 m_drag = Drag::Rotate;
                 m_rotationCentre = m_level.selectionBounds()->center();
-            } else if (const auto point = m_level.pathPointAt(mapPos, m_zoom);
-                       point.has_value() && !extendSelection) {
+            } else if (
+                const auto point = m_level.pathPointAt(mapPos, m_zoom);
+                point.has_value() && !extendSelection) {
                 m_drag = Drag::PathPoint;
                 m_level.beginPathPointDrag(*point);
-            } else if (const auto vertex = m_level.vertexAt(mapPos, m_zoom, true);
-                       vertex.has_value() && !extendSelection) {
+            } else if (
+                const auto vertex = m_level.vertexAt(mapPos, m_zoom, true);
+                vertex.has_value() && !extendSelection) {
                 m_drag = Drag::Vertex;
                 m_level.beginVertexDrag(*vertex);
             } else if (!extendSelection && m_level.isSelectedItemAt(mapPos, m_zoom)) {
@@ -542,8 +547,8 @@ void LevelWidget::showContextMenu(QPointF pos)
     // As with a click, right-clicking something not selected selects it.
     // Right-clicking empty space keeps the selection, so it can be acted on
     // there (e.g. moving a path's end to where was clicked).
-    const auto pathPoint = m_level.mode() == Mode::EDIT ? m_level.pathPointAt(mapPos, m_zoom)
-                                                        : std::nullopt;
+    const auto pathPoint
+        = m_level.mode() == Mode::EDIT ? m_level.pathPointAt(mapPos, m_zoom) : std::nullopt;
     if (m_level.mode() == Mode::EDIT && m_level.isItemAt(mapPos, m_zoom)
         && !m_level.isSelectedItemAt(mapPos, m_zoom)
         && !m_level.vertexAt(mapPos, m_zoom, true).has_value() && !pathPoint.has_value()) {
@@ -589,6 +594,7 @@ void LevelWidget::showContextMenu(QPointF pos)
     menu.addAction("Place Exit Here", [&] { m_level.placeExit(mapPos); });
     menu.addAction("Add Fuel Here", [&] { m_level.addFuel(mapPos); });
     menu.addAction("Add Ricochet Object Here", [&] { m_level.placeRicochetObject(mapPos); });
+    menu.addAction("Add Ejector Here", [&] { m_level.placeEjector(mapPos); });
     if (!m_contextMenuActions.isEmpty()) {
         menu.addSeparator();
         menu.addActions(m_contextMenuActions);

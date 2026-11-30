@@ -203,7 +203,7 @@ else, including other special objects.
 |---|---|---|---|
 | `angle` | number | `0` | The direction it starts moving in, in degrees anticlockwise; 0 is up (as the ship's rotation) |
 | `speed` | number | `0` | Distance moved per game tick, to start with |
-| `timeToLive` | number | `0` | Seconds after the level starts until it disappears; 0 means it never does |
+| `timeToLive` | number | `0` | Seconds after the level starts until it disappears; 0 means it never does. If the ship captures it, it then lasts for ever. |
 
 ## Ejector
 
@@ -221,7 +221,7 @@ turns with it. If a wall is in the way, that ricochet isn't ejected.
 | `angle` | number | `0` | The direction it ejects in, in degrees anticlockwise from up, as drawn |
 | `speed` | number | `1` | The ricochets' speed, in distance per game tick |
 | `period` | number | `2` | Seconds between ejections; must be more than 0 |
-| `timeToLive` | number | `0` | The ricochets' time to live, in seconds; 0 means they last for ever |
+| `timeToLive` | number | `0` | The ricochets' time to live, in seconds; 0 means they last for ever (as do any the ship captures) |
 
 ## Appearance (for reference)
 

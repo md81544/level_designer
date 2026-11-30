@@ -17,6 +17,7 @@
 #include <limits>
 #include <map>
 #include <numbers>
+#include <ranges>
 #include <stdexcept>
 #include <string>
 #include <tuple>
@@ -37,21 +38,22 @@ const QColor BOUNDARY_COLOUR { 128, 128, 0 };
 
 // The ship's outline and colour, as in amaze (see ShipModel's constructor),
 // pointing up with its centre at the origin
-const QPolygonF SHIP_OUTLINE({ { 0, -20 },
-                               { 6, -11 },
-                               { 6, 1 },
-                               { 12, 7 },
-                               { 12, 19 },
-                               { 6, 13 },
-                               { 2, 13 },
-                               { 6, 16 },
-                               { -6, 16 },
-                               { -2, 13 },
-                               { -6, 13 },
-                               { -12, 19 },
-                               { -12, 7 },
-                               { -6, 1 },
-                               { -6, -11 } });
+const QPolygonF SHIP_OUTLINE(
+    { { 0, -20 },
+      { 6, -11 },
+      { 6, 1 },
+      { 12, 7 },
+      { 12, 19 },
+      { 6, 13 },
+      { 2, 13 },
+      { 6, 16 },
+      { -6, 16 },
+      { -2, 13 },
+      { -6, 13 },
+      { -12, 19 },
+      { -12, 7 },
+      { -6, 1 },
+      { -6, -11 } });
 const QColor SHIP_COLOUR { 192, 192, 255 };
 const QColor SELECTED_COLOUR { Qt::white };
 
@@ -63,6 +65,12 @@ constexpr double FUEL_RADIUS = 10.0;
 constexpr double RICOCHET_OBJECT_RADIUS = 4.0;
 constexpr unsigned RICOCHET_OBJECT_SIDES = 8;
 constexpr double DEFAULT_RICOCHET_SPEED = 1.0;
+// Standard ejectors (see placeEjector()) are three times the size of a
+// ricochet object: a tube, wide enough for one, standing on a wider base
+constexpr double EJECTOR_BASE_WIDTH = 24.0;
+constexpr double EJECTOR_TUBE_WIDTH = 12.0;
+constexpr double EJECTOR_HEIGHT = 24.0;
+constexpr double EJECTOR_BASE_HEIGHT = 6.0;
 constexpr double EXIT_HALF_WIDTH = 32.0;
 constexpr double EXIT_HALF_HEIGHT = 14.0;
 // How near (in pixels) the mouse must be to a vertex to pick it
@@ -134,16 +142,17 @@ void Level::load(const std::string& filename)
         const long a = std::lround(degrees) % 360;
         return static_cast<unsigned>(a < 0 ? a + 360 : a);
     };
-    auto addLines = [&](const levelformat::Polyline& polyline, Line line, std::vector<Line>& lines) {
-        for (const auto& segment : levelformat::toSegments(polyline)) {
-            line.x0 = coord(segment.start.x);
-            line.y0 = coord(segment.start.y);
-            line.x1 = coord(segment.end.x);
-            line.y1 = coord(segment.end.y);
-            line.thickness = segment.thickness.value_or(0);
-            lines.push_back(line);
-        }
-    };
+    auto addLines
+        = [&](const levelformat::Polyline& polyline, Line line, std::vector<Line>& lines) {
+              for (const auto& segment : levelformat::toSegments(polyline)) {
+                  line.x0 = coord(segment.start.x);
+                  line.y0 = coord(segment.start.y);
+                  line.x1 = coord(segment.end.x);
+                  line.y1 = coord(segment.end.y);
+                  line.thickness = segment.thickness.value_or(0);
+                  lines.push_back(line);
+              }
+          };
 
     m_levelDescription = data.title;
     m_levelIntroduction = data.introduction;
@@ -216,8 +225,8 @@ void Level::save(const std::string& filename)
 {
     auto segment = [](const Line& l) {
         return levelformat::Segment { { static_cast<double>(l.x0), static_cast<double>(l.y0) },
-                                    { static_cast<double>(l.x1), static_cast<double>(l.y1) },
-                                    l.thickness > 0 ? std::optional(l.thickness) : std::nullopt };
+                                      { static_cast<double>(l.x1), static_cast<double>(l.y1) },
+                                      l.thickness > 0 ? std::optional(l.thickness) : std::nullopt };
     };
     auto optionalThickness
         = [](double thickness) { return thickness > 0 ? std::optional(thickness) : std::nullopt; };
@@ -227,19 +236,18 @@ void Level::save(const std::string& filename)
     data.introduction = m_levelIntroduction;
     if (m_startPosition.has_value()) {
         data.ship = levelformat::Ship { static_cast<double>(m_startPosition->x),
-                                      static_cast<double>(m_startPosition->y),
-                                      static_cast<double>(m_startPosition->r) };
+                                        static_cast<double>(m_startPosition->y),
+                                        static_cast<double>(m_startPosition->r) };
     }
     if (m_exitPosition.has_value()) {
         data.exit = levelformat::Exit { static_cast<double>(m_exitPosition->x),
-                                      static_cast<double>(m_exitPosition->y),
-                                      static_cast<double>(m_exitPosition->r),
-                                      optionalThickness(m_exitPosition->thickness) };
+                                        static_cast<double>(m_exitPosition->y),
+                                        static_cast<double>(m_exitPosition->r),
+                                        optionalThickness(m_exitPosition->thickness) };
     }
     for (const auto& f : m_fuelObjects) {
-        data.fuel.push_back({ static_cast<double>(f.x),
-                              static_cast<double>(f.y),
-                              optionalThickness(f.thickness) });
+        data.fuel.push_back(
+            { static_cast<double>(f.x), static_cast<double>(f.y), optionalThickness(f.thickness) });
     }
     std::vector<levelformat::Segment> walls;
     std::map<unsigned, std::vector<levelformat::Segment>> breakables; // by group
@@ -283,17 +291,18 @@ void Level::save(const std::string& filename)
                 m.ejectAngle, m.ejectSpeed, m.ejectPeriod, m.ejectTimeToLive
             };
         }
-        data.specialObjects.push_back({ levelformat::toPolylines(segments),
-                                       m.xDelta,
-                                       m.xMaxDifference,
-                                       m.yDelta,
-                                       m.yMaxDifference,
-                                       m.rotationDelta,
-                                       m.gravity,
-                                       m.name,
-                                       path,
-                                       ricochet,
-                                       ejector });
+        data.specialObjects.push_back(
+            { levelformat::toPolylines(segments),
+              m.xDelta,
+              m.xMaxDifference,
+              m.yDelta,
+              m.yMaxDifference,
+              m.rotationDelta,
+              m.gravity,
+              m.name,
+              path,
+              ricochet,
+              ejector });
     };
     for (const auto& m : m_specialObjects) {
         addSpecialObject(m);
@@ -740,7 +749,9 @@ void Level::highlightGridVertex(QPointF w)
     }
 }
 
-void Level::highlightNearestLinePoint(QPointF w, std::optional<std::pair<unsigned, unsigned>> exclude)
+void Level::highlightNearestLinePoint(
+    QPointF w,
+    std::optional<std::pair<unsigned, unsigned>> exclude)
 {
     auto check = [&](const Line& l) {
         if (l.inactive) {
@@ -898,6 +909,9 @@ void Level::leftClicked(QPointF w, float zoomLevel, bool extendSelection, bool s
         case Mode::RICOCHET:
             placeRicochetObject(w);
             break;
+        case Mode::EJECTOR:
+            placeEjector(w);
+            break;
         case Mode::EXIT:
             placeExit(w);
             break;
@@ -991,35 +1005,66 @@ void Level::addFuel(QPointF w)
 
 void Level::placeRicochetObject(QPointF w)
 {
-    // Kept wholly on the map
-    const double centreX = std::clamp(
-        std::round(w.x()), RICOCHET_OBJECT_RADIUS, MAP_SIZE - RICOCHET_OBJECT_RADIUS);
-    const double centreY = std::clamp(
-        std::round(w.y()), RICOCHET_OBJECT_RADIUS, MAP_SIZE - RICOCHET_OBJECT_RADIUS);
-    std::vector<QPoint> points;
+    std::vector<QPointF> outline;
     for (unsigned i = 0; i < RICOCHET_OBJECT_SIDES; ++i) {
         const double angle = 2 * std::numbers::pi * i / RICOCHET_OBJECT_SIDES;
+        outline.emplace_back(
+            RICOCHET_OBJECT_RADIUS * std::cos(angle), RICOCHET_OBJECT_RADIUS * std::sin(angle));
+    }
+    SpecialObject m;
+    m.ricochets = true;
+    m.ricochetSpeed = DEFAULT_RICOCHET_SPEED;
+    placeStandardSpecialObject(std::move(m), outline, w);
+}
+
+void Level::placeEjector(QPointF w)
+{
+    // An upright tube on a wider base, centred on its bounding box, with the
+    // ricochets coming out of the top of the tube (y is down)
+    constexpr double tube = EJECTOR_TUBE_WIDTH / 2;
+    constexpr double base = EJECTOR_BASE_WIDTH / 2;
+    constexpr double top = -EJECTOR_HEIGHT / 2;
+    constexpr double bottom = EJECTOR_HEIGHT / 2;
+    constexpr double baseTop = bottom - EJECTOR_BASE_HEIGHT;
+    const std::vector<QPointF> outline { { -tube, top },     { tube, top },     { tube, baseTop },
+                                         { base, baseTop },  { base, bottom },  { -base, bottom },
+                                         { -base, baseTop }, { -tube, baseTop } };
+    SpecialObject m;
+    m.ejects = true; // upwards, at the default speed and period
+    placeStandardSpecialObject(std::move(m), outline, w);
+}
+
+void Level::placeStandardSpecialObject(
+    SpecialObject m,
+    const std::vector<QPointF>& outline,
+    QPointF w)
+{
+    // Kept wholly on the map
+    const auto [minX, maxX] = std::ranges::minmax(outline | std::views::transform(&QPointF::x));
+    const auto [minY, maxY] = std::ranges::minmax(outline | std::views::transform(&QPointF::y));
+    const double centreX = std::clamp(std::round(w.x()), -minX, MAP_SIZE - maxX);
+    const double centreY = std::clamp(std::round(w.y()), -minY, MAP_SIZE - maxY);
+    std::vector<QPoint> points;
+    for (const QPointF& p : outline) {
         points.emplace_back(
-            static_cast<int>(std::lround(centreX + RICOCHET_OBJECT_RADIUS * std::cos(angle))),
-            static_cast<int>(std::lround(centreY + RICOCHET_OBJECT_RADIUS * std::sin(angle))));
+            static_cast<int>(std::lround(centreX + p.x())),
+            static_cast<int>(std::lround(centreY + p.y())));
     }
 
     checkpoint();
-    SpecialObject m;
     for (std::size_t i = 0; i < points.size(); ++i) {
         const QPoint& a = points[i];
         const QPoint& b = points[(i + 1) % points.size()];
-        m.lines.push_back({ static_cast<unsigned>(a.x()),
-                            static_cast<unsigned>(a.y()),
-                            static_cast<unsigned>(b.x()),
-                            static_cast<unsigned>(b.y()),
-                            255,
-                            172,
-                            163 });
+        m.lines.push_back(
+            { static_cast<unsigned>(a.x()),
+              static_cast<unsigned>(a.y()),
+              static_cast<unsigned>(b.x()),
+              static_cast<unsigned>(b.y()),
+              255,
+              172,
+              163 });
     }
-    m.ricochets = true;
-    m.ricochetSpeed = DEFAULT_RICOCHET_SPEED;
-    m_specialObjects.push_back(m);
+    m_specialObjects.push_back(std::move(m));
     changeMode(Mode::EDIT);
     clearSelection();
     m_selectedSpecialObjects.insert(m_specialObjects.size() - 1);
@@ -1046,7 +1091,10 @@ std::optional<Level::Item> Level::itemAt(QPointF w, float zoomLevel) const
     }
     if (m_exitPosition.has_value()
         && near(
-            m_exitPosition->x, m_exitPosition->y, exitHalfSize().width(), exitHalfSize().height())) {
+            m_exitPosition->x,
+            m_exitPosition->y,
+            exitHalfSize().width(),
+            exitHalfSize().height())) {
         return Item { Item::Type::EXIT };
     }
     for (std::size_t i = 0; i < m_fuelObjects.size(); ++i) {
@@ -1066,10 +1114,12 @@ std::optional<Level::Item> Level::itemAt(QPointF w, float zoomLevel) const
 QSizeF Level::exitHalfSize() const
 {
     // The exit's text, rotated, fits in this box
-    const double radians = (m_exitPosition.has_value() ? m_exitPosition->r : 0) * std::numbers::pi / 180.0;
+    const double radians
+        = (m_exitPosition.has_value() ? m_exitPosition->r : 0) * std::numbers::pi / 180.0;
     const double c = std::abs(std::cos(radians));
     const double s = std::abs(std::sin(radians));
-    return { EXIT_HALF_WIDTH * c + EXIT_HALF_HEIGHT * s, EXIT_HALF_WIDTH * s + EXIT_HALF_HEIGHT * c };
+    return { EXIT_HALF_WIDTH * c + EXIT_HALF_HEIGHT * s,
+             EXIT_HALF_WIDTH * s + EXIT_HALF_HEIGHT * c };
 }
 
 bool Level::isSelected(const Item& item) const
@@ -1181,7 +1231,10 @@ void Level::selectInRect(const QRectF& rect, bool extendSelection)
     }
     if (m_exitPosition.has_value()
         && inside(
-            m_exitPosition->x, m_exitPosition->y, exitHalfSize().width(), exitHalfSize().height())) {
+            m_exitPosition->x,
+            m_exitPosition->y,
+            exitHalfSize().width(),
+            exitHalfSize().height())) {
         m_exitSelected = true;
     }
     if (m_startPosition.has_value()
@@ -1494,9 +1547,10 @@ void Level::convertSelectionToSpecialObject()
 
 bool Level::canConvertSelectionToDecoration() const
 {
-    return std::any_of(m_highlightedLineIndices.begin(),
-                       m_highlightedLineIndices.end(),
-                       [this](std::size_t i) { return !m_lines[i].decoration; });
+    return std::any_of(
+        m_highlightedLineIndices.begin(), m_highlightedLineIndices.end(), [this](std::size_t i) {
+            return !m_lines[i].decoration;
+        });
 }
 
 bool Level::canConvertSelectionToWalls() const
@@ -1862,8 +1916,7 @@ bool Level::canJoinLinesAt(QPointF pos, float zoomLevel) const
                                                           : std::pair(l.x0, l.y0);
     };
     return a.breakable == b.breakable && a.breakableGroup == b.breakableGroup
-        && a.decoration == b.decoration
-        && farEnd(a) != farEnd(b);
+        && a.decoration == b.decoration && farEnd(a) != farEnd(b);
 }
 
 void Level::joinLinesAt(QPointF pos, float zoomLevel)
@@ -1954,9 +2007,9 @@ void Level::moveVertex(QPointF pos)
 
 Level::Snapshot Level::snapshot() const
 {
-    return { m_stateId,      m_levelDescription, m_levelIntroduction,
-             m_lines,        m_startPosition,    m_exitPosition,
-             m_fuelObjects,  m_specialObjects,   m_currentSpecialObject };
+    return { m_stateId,     m_levelDescription, m_levelIntroduction,
+             m_lines,       m_startPosition,    m_exitPosition,
+             m_fuelObjects, m_specialObjects,   m_currentSpecialObject };
 }
 
 void Level::restore(const Snapshot& snapshot)

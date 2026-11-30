@@ -51,7 +51,8 @@ struct Contents {
 
 Contents contentsOf(const levelformat::LevelData& level)
 {
-    Contents c { level.title, level.introduction, level.ship, level.exit, level.fuel, normalised(segmentsOf(level.walls)) };
+    Contents c { level.title, level.introduction, level.ship,
+                 level.exit,  level.fuel,         normalised(segmentsOf(level.walls)) };
     for (const auto& b : level.breakables) {
         c.breakables.push_back(normalised(segmentsOf(b.lines)));
     }
@@ -78,7 +79,9 @@ void checkLoadAndSave(const std::string& filename)
     }
     const levelformat::LevelData saved = levelformat::read(first.path());
     CHECK(contentsOf(saved) == contentsOf(original));
-    for (std::size_t i = 0; i < std::min(saved.specialObjects.size(), original.specialObjects.size()); ++i) {
+    for (std::size_t i = 0;
+         i < std::min(saved.specialObjects.size(), original.specialObjects.size());
+         ++i) {
         auto motion = [](levelformat::SpecialObject m) {
             m.lines.clear();
             return m;
@@ -194,8 +197,10 @@ TEST_CASE("Lines in a closed shape can be edited individually")
     SECTION("Deleting one line leaves the others")
     {
         level.deleteLineAt({ 200, 101 }, zoom);
-        CHECK(wallsOf(level)
-              == segments({ { 300, 100, 300, 300 }, { 300, 300, 100, 300 }, { 100, 300, 100, 100 } }));
+        CHECK(
+            wallsOf(level)
+            == segments(
+                { { 300, 100, 300, 300 }, { 300, 300, 100, 300 }, { 100, 300, 100, 100 } }));
         level.undo();
         CHECK(wallsOf(level).size() == 4);
     }
@@ -204,12 +209,14 @@ TEST_CASE("Lines in a closed shape can be edited individually")
     {
         REQUIRE(level.canSplitLineAt({ 200, 102 }, zoom));
         level.splitLineAt({ 200, 102 }, zoom);
-        CHECK(wallsOf(level)
-              == segments({ { 100, 100, 200, 100 },
-                            { 200, 100, 300, 100 },
-                            { 300, 100, 300, 300 },
-                            { 300, 300, 100, 300 },
-                            { 100, 300, 100, 100 } }));
+        CHECK(
+            wallsOf(level)
+            == segments(
+                { { 100, 100, 200, 100 },
+                  { 200, 100, 300, 100 },
+                  { 300, 100, 300, 300 },
+                  { 300, 300, 100, 300 },
+                  { 100, 300, 100, 100 } }));
         // Can't split at a vertex
         CHECK_FALSE(level.canSplitLineAt({ 200, 100 }, zoom));
 
@@ -220,12 +227,14 @@ TEST_CASE("Lines in a closed shape can be edited individually")
         level.moveVertex({ 210, 50 });
         level.moveVertex({ 200, 40 });
         level.endTransform();
-        CHECK(wallsOf(level)
-              == segments({ { 100, 100, 200, 40 },
-                            { 200, 40, 300, 100 },
-                            { 300, 100, 300, 300 },
-                            { 300, 300, 100, 300 },
-                            { 100, 300, 100, 100 } }));
+        CHECK(
+            wallsOf(level)
+            == segments(
+                { { 100, 100, 200, 40 },
+                  { 200, 40, 300, 100 },
+                  { 300, 100, 300, 300 },
+                  { 300, 300, 100, 300 },
+                  { 100, 300, 100, 100 } }));
         // The drag undoes in one go
         level.undo();
         CHECK(wallsOf(level).size() == 5);
@@ -235,10 +244,13 @@ TEST_CASE("Lines in a closed shape can be edited individually")
         {
             REQUIRE(level.canJoinLinesAt({ 200, 100 }, zoom));
             level.joinLinesAt({ 200, 100 }, zoom);
-            CHECK(wallsOf(level) == segments({ { 100, 100, 300, 100 },
-                                               { 300, 100, 300, 300 },
-                                               { 300, 300, 100, 300 },
-                                               { 100, 300, 100, 100 } }));
+            CHECK(
+                wallsOf(level)
+                == segments(
+                    { { 100, 100, 300, 100 },
+                      { 300, 100, 300, 300 },
+                      { 300, 300, 100, 300 },
+                      { 100, 300, 100, 100 } }));
         }
     }
 
@@ -247,8 +259,10 @@ TEST_CASE("Lines in a closed shape can be edited individually")
         level.beginVertexDrag({ 300, 100 });
         level.moveVertex({ 300, 300 });
         level.endTransform();
-        CHECK(wallsOf(level)
-              == segments({ { 100, 100, 300, 300 }, { 300, 300, 100, 300 }, { 100, 300, 100, 100 } }));
+        CHECK(
+            wallsOf(level)
+            == segments(
+                { { 100, 100, 300, 300 }, { 300, 300, 100, 300 }, { 100, 300, 100, 100 } }));
     }
 
     SECTION("Lines can't be joined where more than two meet")
@@ -326,7 +340,9 @@ TEST_CASE("A special object's path can be set where clicked, dragged, and turns 
     level.beginPathPointDrag(0);
     level.movePathPoint({ 380, 170 });
     level.endTransform();
-    CHECK(level.selectedSpecialObject()->pathOffsets == std::vector<QPointF> { { 150, -100 }, { 0, 200 } });
+    CHECK(
+        level.selectedSpecialObject()->pathOffsets
+        == std::vector<QPointF> { { 150, -100 }, { 0, 200 } });
 
     // Moving the object leaves its path the same relative to it; turning it turns the path
     level.nudgeSelection(10, 0);
@@ -334,14 +350,18 @@ TEST_CASE("A special object's path can be set where clicked, dragged, and turns 
     level.beginTransform();
     level.rotateSelection(90, level.selectionBounds()->center());
     level.endTransform();
-    CHECK(level.selectedSpecialObject()->pathOffsets == std::vector<QPointF> { { 100, 150 }, { -200, 0 } });
+    CHECK(
+        level.selectedSpecialObject()->pathOffsets
+        == std::vector<QPointF> { { 100, 150 }, { -200, 0 } });
 
     TempFile file("path.lvl");
     level.save(file.path());
     const auto saved = levelformat::read(file.path());
     REQUIRE(saved.specialObjects.size() == 1);
     REQUIRE(saved.specialObjects[0].path.has_value());
-    CHECK(saved.specialObjects[0].path->offsets == std::vector<levelformat::Point> { { 100, 150 }, { -200, 0 } });
+    CHECK(
+        saved.specialObjects[0].path->offsets
+        == std::vector<levelformat::Point> { { 100, 150 }, { -200, 0 } });
     CHECK(saved.specialObjects[0].speedX == 0);
 
     level.removePathPoint(1);
@@ -353,7 +373,8 @@ TEST_CASE("A special object's path can be set where clicked, dragged, and turns 
     CHECK(level.selectedSpecialObject()->pathOffsets.size() == 1);
 }
 
-TEST_CASE("A special object can eject ricochets, as well as moving, and its direction turns with it")
+TEST_CASE(
+    "A special object can eject ricochets, as well as moving, and its direction turns with it")
 {
     TempFile square("ejector_square.lvl");
     {
@@ -480,6 +501,38 @@ TEST_CASE("A standard ricochet object can be placed with a click, and edited lik
     REQUIRE(saved.specialObjects.size() == 2);
     CHECK(saved.specialObjects[0].ricochet == levelformat::Ricochet { 45, 3, 0 });
     CHECK(saved.specialObjects[1].ricochet.has_value());
+}
+
+TEST_CASE("A standard ejector can be placed with a click, and edited like any other")
+{
+    Level level;
+    level.changeMode(Mode::EJECTOR);
+    level.leftClicked({ 400, 500 }, 1.f, false, false);
+    CHECK(level.mode() == Mode::EDIT);
+    auto object = level.selectedSpecialObject();
+    REQUIRE(object.has_value());
+    CHECK(object->ejects);
+    CHECK_FALSE(object->ricochets);
+    CHECK(object->ejectAngle == 0);
+    // A tube on a base, closed
+    CHECK(object->lines.size() == 8);
+    // Three times the size of a ricochet object, centred where clicked
+    CHECK(level.selectionBounds() == QRectF(388, 488, 24, 24));
+
+    // Kept on the map
+    level.placeEjector({ Level::MAP_SIZE, 0 });
+    CHECK(level.selectionBounds() == QRectF(Level::MAP_SIZE - 24, 0, 24, 24));
+    SpecialObject motion = *level.selectedSpecialObject();
+    motion.ejectPeriod = 5;
+    level.setSelectedSpecialObjectMotion(motion);
+
+    TempFile file("ejector_placed.lvl");
+    level.save(file.path());
+    const auto saved = levelformat::read(file.path());
+    REQUIRE(saved.specialObjects.size() == 2);
+    CHECK(saved.specialObjects[0].ejector == levelformat::Ejector { 0, 1, 2, 0 });
+    CHECK(saved.specialObjects[1].ejector == levelformat::Ejector { 0, 1, 5, 0 });
+    CHECK_FALSE(saved.specialObjects[1].ricochet.has_value());
 }
 
 TEST_CASE("Selected lines can be made decorations and back again")
