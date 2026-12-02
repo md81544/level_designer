@@ -971,12 +971,22 @@ void MainWindow::editSpecialObject(SpecialField focusField)
     auto* ricochetSpeed = spinBox(&SpecialProperties::ricochetSpeed, 0, 1000);
     auto* timeToLive = spinBox(&SpecialProperties::timeToLive, 0, 3600);
     timeToLive->setZeroText("For ever");
+    // A reminder that the game only counts a ricochet's time to live down
+    // while it's moving
+    auto timeToLiveNote = [&] {
+        auto* note = new QLabel("Only counts down while the ricochet is moving.", &dialog);
+        note->setEnabled(false); // greyed out, to read as a note
+        return note;
+    };
+    auto* timeToLiveNoteLabel = timeToLiveNote();
     const auto ricochetRows = { static_cast<QWidget*>(angle),
                                 static_cast<QWidget*>(ricochetSpeed),
-                                static_cast<QWidget*>(timeToLive) };
+                                static_cast<QWidget*>(timeToLive),
+                                static_cast<QWidget*>(timeToLiveNoteLabel) };
     form->addRow("Direction (degrees anticlockwise, 0 = up):", angle);
     form->addRow("Speed (per tick):", ricochetSpeed);
     form->addRow("Time to live (seconds):", timeToLive);
+    form->addRow("", timeToLiveNoteLabel);
 
     // Ejecting ricochets (machinery), whatever its motion (except ricocheting)
     auto* ejects = checkBox(&SpecialProperties::ejects, "Ejects ricochets (machinery)");
@@ -985,15 +995,18 @@ void MainWindow::editSpecialObject(SpecialField focusField)
     auto* ejectPeriod = spinBox(&SpecialProperties::ejectPeriod, 0.01, 3600);
     auto* ejectTimeToLive = spinBox(&SpecialProperties::ejectTimeToLive, 0, 3600);
     ejectTimeToLive->setZeroText("For ever");
+    auto* ejectTimeToLiveNote = timeToLiveNote();
     const auto ejectRows = { static_cast<QWidget*>(ejectAngle),
                              static_cast<QWidget*>(ejectSpeed),
                              static_cast<QWidget*>(ejectPeriod),
-                             static_cast<QWidget*>(ejectTimeToLive) };
+                             static_cast<QWidget*>(ejectTimeToLive),
+                             static_cast<QWidget*>(ejectTimeToLiveNote) };
     form->addRow("", ejects);
     form->addRow("Ejects towards (degrees anticlockwise, 0 = up):", ejectAngle);
     form->addRow("Ejection speed (per tick):", ejectSpeed);
     form->addRow("Seconds between ejections:", ejectPeriod);
     form->addRow("Ejected ricochets' time to live (seconds):", ejectTimeToLive);
+    form->addRow("", ejectTimeToLiveNote);
 
     auto* spin = spinBox(&SpecialProperties::spin, -360, 360);
     auto* gravity = spinBox(&SpecialProperties::gravity, -1000, 1000);
