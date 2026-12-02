@@ -51,6 +51,8 @@ QString modeName(Mode mode)
     switch (mode) {
         case Mode::LINE:
             return "Line";
+        case Mode::SOFT_WALL:
+            return "Soft Wall";
         case Mode::BREAKABLE:
             return "Breakable Line";
         case Mode::DECORATION:
@@ -81,6 +83,7 @@ QString modeHint(Mode mode)
 {
     switch (mode) {
         case Mode::LINE:
+        case Mode::SOFT_WALL:
         case Mode::BREAKABLE:
         case Mode::DECORATION:
             return "Click to start a line, then click to add each point. Right-click to finish; "
@@ -441,6 +444,7 @@ void MainWindow::createMenus()
 
     QMenu* insertMenu = menuBar()->addMenu("&Insert");
     addMode(insertMenu, "&Line", QKeySequence(Qt::SHIFT | Qt::Key_L), Mode::LINE);
+    addMode(insertMenu, "Soft &Wall", QKeySequence(Qt::SHIFT | Qt::Key_W), Mode::SOFT_WALL);
     addMode(insertMenu, "&Breakable Line", QKeySequence(Qt::SHIFT | Qt::Key_B), Mode::BREAKABLE);
     addMode(insertMenu, "&Decoration", QKeySequence(Qt::SHIFT | Qt::Key_D), Mode::DECORATION);
     addMode(insertMenu, "Special &Object", QKeySequence(Qt::SHIFT | Qt::Key_V), Mode::SPECIAL);
@@ -470,6 +474,9 @@ void MainWindow::createMenus()
     });
     m_makeWallsAction = add(objectMenu, "Make &Solid Lines from Selection", {}, [this] {
         m_level.convertSelectionToWalls();
+    });
+    m_makeSoftWallsAction = add(objectMenu, "Make Soft &Walls from Selection", {}, [this] {
+        m_level.convertSelectionToSoftWalls();
     });
     objectMenu->addSeparator();
     m_specialPropertiesAction
@@ -502,6 +509,7 @@ void MainWindow::createMenus()
     auto* contextInsertMenu = new QMenu("Insert", this);
     contextInsertMenu->addActions(
         { m_modeActions.at(Mode::LINE),
+          m_modeActions.at(Mode::SOFT_WALL),
           m_modeActions.at(Mode::BREAKABLE),
           m_modeActions.at(Mode::DECORATION),
           m_modeActions.at(Mode::SPECIAL),
@@ -517,6 +525,7 @@ void MainWindow::createMenus()
           m_makeSpecialAction,
           m_makeDecorationAction,
           m_makeWallsAction,
+          m_makeSoftWallsAction,
           m_specialPropertiesAction,
           separator(),
           selectAllAction,
@@ -589,6 +598,7 @@ void MainWindow::updateUi()
     m_makeSpecialAction->setEnabled(m_level.hasSelectedLines());
     m_makeDecorationAction->setEnabled(m_level.canConvertSelectionToDecoration());
     m_makeWallsAction->setEnabled(m_level.canConvertSelectionToWalls());
+    m_makeSoftWallsAction->setEnabled(m_level.canConvertSelectionToSoftWalls());
     m_specialPropertiesAction->setEnabled(!m_level.selectedSpecialObjects().empty());
     m_shipAngleAction->setEnabled(m_level.shipRotation().has_value());
 }

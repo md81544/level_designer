@@ -305,6 +305,7 @@ LevelData parseJson(const std::string& contents)
                                getOptionalNumber(obj, "thickness", context) });
     }
     level.walls = readPolylines(root, "walls", "");
+    level.softWalls = readPolylines(root, "softWalls", "");
     const QJsonArray breakables = getArray(root, "breakables", "");
     for (qsizetype i = 0; i < breakables.size(); ++i) {
         const std::string context = std::format("breakables[{}]", i);
@@ -460,6 +461,12 @@ std::string toJson(const LevelData& level)
         items.push_back(polylineJson(p));
     }
     writeList(out, "  ", "walls", items, first);
+
+    items.clear();
+    for (const Polyline& p : level.softWalls) {
+        items.push_back(polylineJson(p));
+    }
+    writeList(out, "  ", "softWalls", items, first);
 
     items.clear();
     for (const Breakable& b : level.breakables) {

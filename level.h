@@ -19,6 +19,7 @@ class QPainter;
 
 enum class Mode {
     LINE,
+    SOFT_WALL, // walls which only damage the ship when hit fast
     BREAKABLE,
     DECORATION, // lines which are only drawn: the ship passes over them
     EDIT,
@@ -55,6 +56,9 @@ struct Line {
     // Breakable lines with the same group break together (0 for other lines)
     unsigned breakableGroup { 0 };
     bool decoration { false }; // drawn, but not collided with
+    // A soft wall: a wall which only damages the ship when hit fast (see
+    // LEVEL_FORMAT.md). Coloured as a wall, but drawn padded.
+    bool soft { false };
 };
 
 struct StartPosition {
@@ -217,14 +221,16 @@ public:
     void endTransform();
     void convertSelectionToSpecialObject();
     // Changing the type of the selected lines (e.g. to make a polygon a
-    // decoration). Whether any selected lines aren't decorations / walls
-    // already (breakable lines aren't walls):
+    // decoration). Whether any selected lines aren't decorations / (ordinary)
+    // walls / soft walls already (breakable lines aren't walls):
     bool canConvertSelectionToDecoration() const;
     bool canConvertSelectionToWalls() const;
+    bool canConvertSelectionToSoftWalls() const;
     void convertSelectionToDecoration();
     void convertSelectionToWalls();
+    void convertSelectionToSoftWalls();
 
-    // Editing individual lines (walls, breakable lines and decorations, not special
+    // Editing individual lines (walls, soft walls, breakable lines and decorations, not special
     // objects'), at a position. A vertex is a point where lines meet (or a
     // line's free end).
     //
@@ -299,6 +305,8 @@ private:
         QPainter& painter,
         const Line& line,
         std::optional<std::size_t> idx = std::nullopt) const;
+    // The core along a soft wall, drawn after its line (see drawLine())
+    void drawSoftWallCore(QPainter& painter, const Line& line) const;
     void drawGridLines(QPainter& painter) const;
     void drawEdits(QPainter& painter) const;
     void drawObjects(QPainter& painter) const;

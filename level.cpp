@@ -80,6 +80,15 @@ constexpr double GRID_SPACING = 50.0;
 constexpr double DEFAULT_PATH_SPEED = 0.5;
 // Brighter than in amaze (see LEVEL_FORMAT.md), to show up against our brighter grid
 const QColor DECORATION_COLOUR { 0, 170, 0 };
+// Soft walls are drawn as in amaze (see LEVEL_FORMAT.md): a line in the walls'
+// colour, padded with a dark core along it. Other lines are drawn one pixel
+// wide whatever their thickness, so soft walls are drawn a fixed width too,
+// wide enough for the core to show, with the core the same proportion of it
+// as in amaze.
+const QColor WALL_COLOUR { 255, 0, 0 };
+const QColor SOFT_WALL_CORE_COLOUR { 60, 0, 0 };
+constexpr double SOFT_WALL_PIXELS = 3.0;
+constexpr double SOFT_WALL_CORE_PROPORTION = 0.45;
 const QColor SPECIAL_OBJECT_GHOST_COLOUR { 255, 172, 163, 80 };
 // Special objects which ricochet (e.g. rocks), as in amaze (see LEVEL_FORMAT.md)
 const QColor RICOCHET_COLOUR { 200, 170, 120 };
@@ -171,6 +180,11 @@ void Level::load(const std::string& filename)
     for (const auto& polyline : data.walls) {
         addLines(polyline, { 0, 0, 0, 0, 255, 0, 0 }, m_lines);
     }
+    for (const auto& polyline : data.softWalls) {
+        Line line { 0, 0, 0, 0, 255, 0, 0 };
+        line.soft = true;
+        addLines(polyline, line, m_lines);
+    }
     for (const auto& breakable : data.breakables) {
         const unsigned group = m_nextBreakableGroup++;
         for (const auto& polyline : breakable.lines) {
@@ -250,6 +264,7 @@ void Level::save(const std::string& filename)
             { static_cast<double>(f.x), static_cast<double>(f.y), optionalThickness(f.thickness) });
     }
     std::vector<levelformat::Segment> walls;
+    std::vector<levelformat::Segment> softWalls;
     std::map<unsigned, std::vector<levelformat::Segment>> breakables; // by group
     std::vector<levelformat::Segment> decorations;
     for (const auto& l : m_lines) {
@@ -260,11 +275,14 @@ void Level::save(const std::string& filename)
             breakables[l.breakableGroup].push_back(segment(l));
         } else if (l.decoration) {
             decorations.push_back(segment(l));
+        } else if (l.soft) {
+            softWalls.push_back(segment(l));
         } else {
             walls.push_back(segment(l));
         }
     }
     data.walls = levelformat::toPolylines(walls);
+    data.softWalls = levelformat::toPolylines(softWalls);
     for (const auto& [group, segments] : breakables) {
         data.breakables.push_back({ levelformat::toPolylines(segments) });
     }
@@ -392,6 +410,13 @@ void Level::drawEdits(QPainter& painter) const
         }
         ++idx;
     }
+    // Soft walls' cores go on top of all the lines, so they join up where soft
+    // walls meet rather than being cut by the end of the next one
+    for (const auto& l : m_lines) {
+        if (!l.inactive && l.soft) {
+            drawSoftWallCore(painter, l);
+        }
+    }
     if (m_currentNearestSnapPoint.has_value()) {
         const auto [x, y] = m_currentNearestSnapPoint.value();
         painter.setPen(Qt::NoPen);
@@ -400,6 +425,9 @@ void Level::drawEdits(QPainter& painter) const
     }
     if (m_currentInsertionLine.inactive == false) {
         drawLine(painter, m_currentInsertionLine);
+        if (m_currentInsertionLine.soft) {
+            drawSoftWallCore(painter, m_currentInsertionLine);
+        }
     }
     idx = 0;
     for (const auto& m : m_specialObjects) {
@@ -596,7 +624,20 @@ void Level::drawRoundedRect(QPainter& painter, float x, float y, float w, float 
 void Level::drawLine(QPainter& painter, const Line& l, std::optional<std::size_t> idx) const
 {
     const bool highlighted = idx.has_value() && m_highlightedLineIndices.contains(*idx);
-    painter.setPen(hairline(highlighted ? QColor(Qt::white) : QColor(l.r, l.g, l.b)));
+    QPen pen = hairline(highlighted ? QColor(Qt::white) : QColor(l.r, l.g, l.b));
+    if (l.soft) {
+        pen.setWidthF(SOFT_WALL_PIXELS);
+    }
+    painter.setPen(pen);
+    painter.drawLine(QPointF(l.x0, l.y0), QPointF(l.x1, l.y1));
+}
+
+void Level::drawSoftWallCore(QPainter& painter, const Line& l) const
+{
+    QPen pen = hairline(SOFT_WALL_CORE_COLOUR);
+    pen.setWidthF(SOFT_WALL_PIXELS * SOFT_WALL_CORE_PROPORTION);
+    pen.setCapStyle(Qt::RoundCap);
+    painter.setPen(pen);
     painter.drawLine(QPointF(l.x0, l.y0), QPointF(l.x1, l.y1));
 }
 
@@ -808,8 +849,9 @@ void Level::updateSnapPoint(QPointF w, std::optional<std::pair<unsigned, unsigne
 
 void Level::mouseMoved(QPointF w)
 {
-    if (m_currentMode == Mode::LINE || m_currentMode == Mode::BREAKABLE
-        || m_currentMode == Mode::DECORATION || m_currentMode == Mode::SPECIAL) {
+    if (m_currentMode == Mode::LINE || m_currentMode == Mode::SOFT_WALL
+        || m_currentMode == Mode::BREAKABLE || m_currentMode == Mode::DECORATION
+        || m_currentMode == Mode::SPECIAL) {
         updateSnapPoint(w);
         if (m_currentInsertionLine.inactive == false) {
             if (m_currentNearestSnapPoint.has_value()) {
@@ -838,6 +880,7 @@ void Level::leftClicked(QPointF w, float zoomLevel, bool extendSelection, bool s
     m_lastChangeWasNudge = false;
     switch (m_currentMode) {
         case Mode::LINE:
+        case Mode::SOFT_WALL:
         case Mode::BREAKABLE:
         case Mode::DECORATION:
         case Mode::SPECIAL:
@@ -852,6 +895,7 @@ void Level::leftClicked(QPointF w, float zoomLevel, bool extendSelection, bool s
                             checkpoint();
                             m_currentInsertionLine.breakable = m_currentMode == Mode::BREAKABLE;
                             m_currentInsertionLine.decoration = m_currentMode == Mode::DECORATION;
+                            m_currentInsertionLine.soft = m_currentMode == Mode::SOFT_WALL;
                             // Each breakable line drawn breaks separately
                             m_currentInsertionLine.breakableGroup
                                 = m_currentMode == Mode::BREAKABLE ? m_nextBreakableGroup++ : 0;
@@ -1570,6 +1614,7 @@ void Level::convertSelectionToSpecialObject()
         m_lines[i].b = 163;
         m_lines[i].breakable = false;
         m_lines[i].decoration = false;
+        m_lines[i].soft = false;
         m.lines.push_back(m_lines[i]);
         m_lines[i].inactive = true;
     }
@@ -1590,7 +1635,15 @@ bool Level::canConvertSelectionToWalls() const
 {
     return std::any_of(
         m_highlightedLineIndices.begin(), m_highlightedLineIndices.end(), [this](std::size_t i) {
-            return m_lines[i].decoration || m_lines[i].breakable;
+            return m_lines[i].decoration || m_lines[i].breakable || m_lines[i].soft;
+        });
+}
+
+bool Level::canConvertSelectionToSoftWalls() const
+{
+    return std::any_of(
+        m_highlightedLineIndices.begin(), m_highlightedLineIndices.end(), [this](std::size_t i) {
+            return !m_lines[i].soft;
         });
 }
 
@@ -1608,6 +1661,7 @@ void Level::convertSelectionToDecoration()
         l.breakable = false;
         l.breakableGroup = 0;
         l.decoration = true;
+        l.soft = false;
     }
 }
 
@@ -1619,12 +1673,31 @@ void Level::convertSelectionToWalls()
     checkpoint();
     for (std::size_t i : m_highlightedLineIndices) {
         Line& l = m_lines[i];
-        l.r = 255;
-        l.g = 0;
-        l.b = 0;
+        l.r = WALL_COLOUR.red();
+        l.g = WALL_COLOUR.green();
+        l.b = WALL_COLOUR.blue();
         l.breakable = false;
         l.breakableGroup = 0;
         l.decoration = false;
+        l.soft = false;
+    }
+}
+
+void Level::convertSelectionToSoftWalls()
+{
+    if (!canConvertSelectionToSoftWalls()) {
+        return;
+    }
+    checkpoint();
+    for (std::size_t i : m_highlightedLineIndices) {
+        Line& l = m_lines[i];
+        l.r = WALL_COLOUR.red();
+        l.g = WALL_COLOUR.green();
+        l.b = WALL_COLOUR.blue();
+        l.breakable = false;
+        l.breakableGroup = 0;
+        l.decoration = false;
+        l.soft = true;
     }
 }
 
@@ -1979,7 +2052,7 @@ bool Level::canJoinLinesAt(QPointF pos, float zoomLevel) const
                                                           : std::pair(l.x0, l.y0);
     };
     return a.breakable == b.breakable && a.breakableGroup == b.breakableGroup
-        && a.decoration == b.decoration && farEnd(a) != farEnd(b);
+        && a.decoration == b.decoration && a.soft == b.soft && farEnd(a) != farEnd(b);
 }
 
 void Level::joinLinesAt(QPointF pos, float zoomLevel)
@@ -2181,10 +2254,12 @@ void Level::changeMode(Mode mode)
     m_currentInsertionLine.inactive = true;
     m_currentNearestSnapPoint = std::nullopt;
     m_currentMode = mode;
-    if (m_currentMode == Mode::LINE) {
-        m_currentInsertionLine.r = 255;
-        m_currentInsertionLine.g = 0;
-        m_currentInsertionLine.b = 0;
+    // So the line being drawn looks like what it will be
+    m_currentInsertionLine.soft = m_currentMode == Mode::SOFT_WALL;
+    if (m_currentMode == Mode::LINE || m_currentMode == Mode::SOFT_WALL) {
+        m_currentInsertionLine.r = WALL_COLOUR.red();
+        m_currentInsertionLine.g = WALL_COLOUR.green();
+        m_currentInsertionLine.b = WALL_COLOUR.blue();
     } else if (m_currentMode == Mode::BREAKABLE) {
         m_currentInsertionLine.r = 255;
         m_currentInsertionLine.g = 150;

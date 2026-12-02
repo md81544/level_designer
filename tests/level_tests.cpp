@@ -7,6 +7,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <array>
 #include <filesystem>
 #include <fstream>
@@ -43,6 +44,7 @@ struct Contents {
     std::optional<levelformat::Exit> exit;
     std::vector<levelformat::Fuel> fuel;
     std::vector<levelformat::Segment> walls;
+    std::vector<levelformat::Segment> softWalls;
     std::vector<std::vector<levelformat::Segment>> breakables;
     std::vector<levelformat::Segment> decorations;
     std::vector<std::vector<levelformat::Segment>> specialObjectLines;
@@ -56,6 +58,7 @@ Contents contentsOf(const levelformat::LevelData& level)
     for (const auto& b : level.breakables) {
         c.breakables.push_back(normalised(segmentsOf(b.lines)));
     }
+    c.softWalls = normalised(segmentsOf(level.softWalls));
     c.decorations = normalised(segmentsOf(level.decorations));
     for (const auto& m : level.specialObjects) {
         c.specialObjectLines.push_back(normalised(segmentsOf(m.lines)));
@@ -111,6 +114,8 @@ TEST_CASE("The editor saves what it loads, including rotations and thicknesses")
           "exit": { "x": 300, "y": 400, "rotation": 30, "thickness": 4 },
           "fuel": [ { "x": 1, "y": 2, "thickness": 3 } ],
           "walls": [ { "points": [[0, 0], [10, 0], [10, 10]], "closed": true, "thickness": 5 } ],
+          "softWalls": [ { "points": [[20, 20], [30, 20], [30, 30]], "closed": true, "thickness": 6 },
+                         { "points": [[40, 40], [50, 40]] } ],
           "breakables": [
             { "lines": [ { "points": [[700, 550], [700, 650]] }, { "points": [[900, 550], [900, 650]] } ] },
             { "lines": [ { "points": [[1, 1], [2, 2]] } ] }
@@ -617,6 +622,149 @@ TEST_CASE("Selected lines can be made decorations and back again")
     CHECK(saved.decorations.size() == 1);
     CHECK(saved.breakables.size() == 1);
     CHECK(saved.walls.empty());
+}
+
+TEST_CASE("Soft walls load as soft walls and save to softWalls, apart from ordinary walls")
+{
+    TempFile file("soft_walls.lvl");
+    {
+        std::ofstream out(file.path());
+        out << R"({ "formatVersion": 2,
+                    "walls": [ { "points": [[100, 100], [200, 100]] } ],
+                    "softWalls": [
+                      { "points": [[300, 300], [400, 300], [400, 400]], "closed": true, "thickness": 4 },
+                      { "points": [[500, 500], [600, 500]] } ] })";
+    }
+    const levelformat::LevelData original = levelformat::read(file.path());
+    Level level;
+    level.load(file.path());
+    TempFile savedFile("soft_walls_saved.lvl");
+    level.save(savedFile.path());
+    const levelformat::LevelData saved = levelformat::read(savedFile.path());
+
+    CHECK(normalised(segmentsOf(saved.walls)) == normalised(segmentsOf(original.walls)));
+    CHECK(normalised(segmentsOf(saved.softWalls)) == normalised(segmentsOf(original.softWalls)));
+    REQUIRE(saved.softWalls.size() == 2);
+    const auto closed = std::find_if(saved.softWalls.begin(), saved.softWalls.end(), [](auto& p) {
+        return p.closed;
+    });
+    REQUIRE(closed != saved.softWalls.end());
+    CHECK(closed->points.size() == 3);
+    CHECK(closed->thickness == 4);
+    CHECK(saved.decorations.empty());
+    CHECK(saved.breakables.empty());
+
+    // The loaded soft walls are soft in the editor, so can only be made ordinary
+    level.selectAll();
+    CHECK(level.canConvertSelectionToSoftWalls()); // the ordinary wall
+    level.selectOnlyItemAt({ 550, 500 }, 1, false);
+    CHECK_FALSE(level.canConvertSelectionToSoftWalls());
+    CHECK(level.canConvertSelectionToWalls());
+}
+
+TEST_CASE("Soft walls are drawn like walls, and saved as soft walls")
+{
+    Level level;
+    level.setSnapMode(SnapMode::NONE);
+    const float zoom = 1.0f;
+    auto click = [&](QPointF pos) {
+        level.mouseMoved(pos);
+        level.leftClicked(pos, zoom, false, false);
+    };
+
+    // A closed triangle of soft walls
+    level.changeMode(Mode::SOFT_WALL);
+    click({ 100, 100 });
+    click({ 200, 100 });
+    click({ 200, 200 });
+    click({ 100, 100 });
+    level.finishCurrentLine();
+    // Then an ordinary wall, which mustn't be soft
+    level.changeMode(Mode::LINE);
+    click({ 500, 500 });
+    click({ 600, 500 });
+    level.finishCurrentLine();
+
+    TempFile file("drawn_soft_walls.lvl");
+    level.save(file.path());
+    const levelformat::LevelData saved = levelformat::read(file.path());
+    CHECK(normalised(segmentsOf(saved.walls)) == segments({ { 500, 500, 600, 500 } }));
+    CHECK(
+        normalised(segmentsOf(saved.softWalls))
+        == segments({ { 100, 100, 200, 100 }, { 200, 100, 200, 200 }, { 200, 200, 100, 100 } }));
+    REQUIRE(saved.softWalls.size() == 1);
+    CHECK(saved.softWalls[0].closed);
+    CHECK_FALSE(saved.softWalls[0].thickness.has_value()); // the default, as for walls
+
+    // Loading that gives the same level back
+    TempFile again("drawn_soft_walls_again.lvl");
+    {
+        Level reloaded;
+        reloaded.load(file.path());
+        reloaded.save(again.path());
+    }
+    CHECK(readFile(file.path()) == readFile(again.path()));
+}
+
+TEST_CASE("Selected walls can be switched between ordinary and soft")
+{
+    TempFile square("soft_square.lvl");
+    {
+        std::ofstream out(square.path());
+        out << SQUARE_LEVEL;
+    }
+    Level level;
+    level.load(square.path());
+    const float zoom = 1.0f;
+    level.selectOnlyItemAt({ 200, 100 }, zoom, false); // the whole square
+    CHECK(level.canConvertSelectionToSoftWalls());
+    CHECK_FALSE(level.canConvertSelectionToWalls());
+
+    level.convertSelectionToSoftWalls();
+    CHECK_FALSE(level.canConvertSelectionToSoftWalls());
+    CHECK(level.canConvertSelectionToWalls());
+    TempFile file("soft_converted.lvl");
+    level.save(file.path());
+    auto saved = levelformat::read(file.path());
+    CHECK(saved.walls.empty());
+    REQUIRE(saved.softWalls.size() == 1);
+    CHECK(saved.softWalls[0].closed);
+    CHECK(saved.softWalls[0].points.size() == 4);
+
+    // Soft walls become decorations, and back, like any wall
+    level.convertSelectionToDecoration();
+    level.save(file.path());
+    saved = levelformat::read(file.path());
+    CHECK(saved.softWalls.empty());
+    CHECK(saved.decorations.size() == 1);
+    level.undo(); // which clears the selection
+    level.selectAll();
+
+    // Back to ordinary walls
+    level.convertSelectionToWalls();
+    level.save(file.path());
+    saved = levelformat::read(file.path());
+    CHECK(saved.softWalls.empty());
+    CHECK(saved.walls.size() == 1);
+    level.undo();
+    CHECK(wallsOf(level).empty());
+    level.save(file.path());
+    CHECK(levelformat::read(file.path()).softWalls.size() == 1);
+
+    SECTION("A soft wall and an ordinary wall can't be joined where they meet")
+    {
+        level.selectAll();
+        level.convertSelectionToWalls();
+        level.selectOnlyItemAt({ 200, 100 }, zoom, true); // just the top line
+        level.convertSelectionToSoftWalls();
+        CHECK_FALSE(level.canJoinLinesAt({ 100, 100 }, zoom));
+        CHECK(level.canJoinLinesAt({ 300, 300 }, zoom));
+        level.save(file.path());
+        saved = levelformat::read(file.path());
+        CHECK(normalised(segmentsOf(saved.softWalls)) == segments({ { 100, 100, 300, 100 } }));
+        CHECK(saved.walls.size() == 1);
+        CHECK_FALSE(saved.walls[0].closed);
+    }
 }
 
 TEST_CASE("The introduction can be set, undone and saved")

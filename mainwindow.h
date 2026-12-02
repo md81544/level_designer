@@ -83,6 +83,7 @@ private:
     QAction* m_makeSpecialAction { nullptr };
     QAction* m_makeDecorationAction { nullptr };
     QAction* m_makeWallsAction { nullptr };
+    QAction* m_makeSoftWallsAction { nullptr };
     QAction* m_specialPropertiesAction { nullptr };
     QAction* m_shipAngleAction { nullptr };
 };

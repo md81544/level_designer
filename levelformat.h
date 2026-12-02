@@ -123,6 +123,8 @@ struct LevelData {
     std::optional<Exit> exit;
     std::vector<Fuel> fuel;
     std::vector<Polyline> walls;
+    // Walls which only damage the ship when hit fast
+    std::vector<Polyline> softWalls;
     std::vector<Breakable> breakables;
     std::vector<Polyline> decorations; // drawn, but the ship passes over them
     std::vector<SpecialObject> specialObjects;

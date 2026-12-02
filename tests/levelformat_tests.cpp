@@ -52,6 +52,7 @@ TEST_CASE("A level survives being written as JSON and read back")
         { { { 650, 600 }, { 1450, 600 }, { 1450, 1350 } }, true },
         { { { 750, 700 }, { 1350, 700 } }, false, 3 },
     };
+    level.softWalls = { { { { 300, 300 }, { 400, 300 } } }, { { { 0, 0 }, { 10, 0 }, { 10, 10 } }, true, 4 } };
     level.breakables = { { { { { { 700, 550 }, { 700, 650 } } }, { { { 900, 550 }, { 900, 650 } } } } } };
     level.decorations = { { { { 100, 100 }, { 200, 100 }, { 200, 200 } }, true, 4 } };
     SpecialObject bouncing;

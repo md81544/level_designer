@@ -76,7 +76,8 @@ A level file is a UTF-8 JSON object. For example:
 | `exit` | [Exit](#exit) | none | The exit. A level has at most one. |
 | `fuel` | array of [Fuel](#fuel) | `[]` | Fuel to collect |
 | `walls` | array of [Polyline](#polyline) | `[]` | Obstructions |
-| `breakables` | array of [Breakable](#breakable) | `[]` | Walls which the ship's exhaust breaks |
+| `softWalls` | array of [Polyline](#polyline) | `[]` | Walls which only damage the ship when hit fast; see [Soft wall](#soft-wall). (Older programs, which don't know about them, ignore them, so a level with them plays without them.) |
+| `breakables` | array of [Breakable](#breakable) | `[]` | Walls which ricochets break |
 | `decorations` | array of [Polyline](#polyline) | `[]` | Lines which are only drawn: the ship passes over them. (Older programs, which don't know about them, ignore them.) |
 | `specialObjects` | array of [Special object](#special-object) | `[]` | Obstructions which can move, spin and/or pull the ship with gravity |
 
@@ -125,10 +126,21 @@ A sequence of connected straight lines: each point is joined to the next.
 | `closed` | boolean | `false` | If true, the last point is also joined to the first |
 | `thickness` | number | depends on use (see [Appearance](#appearance-for-reference)) | Line thickness |
 
+## Soft wall
+
+A wall which, like any other, the ship and ricochets bounce off, but which
+doesn't damage the ship when it hits it slower than 3 m/s (as shown on the
+velocity readout). That's the speed of the part of the ship which hits the
+wall, towards the wall, so a glancing blow can be much faster. Faster impacts
+do the same damage as hitting an ordinary wall at that speed. If the ship hits
+an ordinary wall (or any other obstruction) at the same time, the impact counts
+as hitting that.
+
 ## Breakable
 
-A wall which breaks when the ship's exhaust hits it. It breaks as a whole, so
-it can be made of several separate pieces which break together (e.g.
+A wall which breaks when a ricochet hits it fast enough (see
+[Ricochet](#ricochet)); to the ship, it's an ordinary wall. It breaks as a
+whole, so it can be made of several separate pieces which break together (e.g.
 `level8.lvl` has a breakable made of two separate parallel lines).
 
 | Field | Type | Default | Meaning |
@@ -194,16 +206,27 @@ bouncing around it for ever. Gravity (of other special objects) pulls it in
 the same way as the ship, so it can change its speed as well as its
 direction. Its `spin` (if any) doesn't affect how it bounces.
 
-If it hits a breakable, it breaks it; if it hits the ship, it damages and
-knocks the ship, more so the faster it's going. Either way, it implodes. It
-also implodes when its time to live is up. It passes through everything
+If it hits a breakable, it breaks it and implodes, unless it's going slower
+than 0.4 units per tick, when it bounces off it as off a wall. If it hits the
+ship, it damages and knocks the ship, more so the faster it's going, and
+implodes. It also implodes when its time to live is up. It passes through everything
 else, including other special objects.
+
+A ricochet's time to live only starts running once it's moving, so one which
+starts stationary (with a `speed` of 0) lasts until something sets it moving
+(e.g. gravity, or the ship's capture field), and then for its `timeToLive`.
+When the time of a ricochet which started stationary is up, it implodes, then
+respawns where it started, stationary again, with the sound of an ejection.
+It materialises over a moment, growing and brightening, and can't hit or be
+hit until it's fully formed. It waits to respawn while the ship is in the way.
+(If it implodes for any other reason, e.g. hitting the ship or a breakable,
+it doesn't respawn.)
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `angle` | number | `0` | The direction it starts moving in, in degrees anticlockwise; 0 is up (as the ship's rotation) |
 | `speed` | number | `0` | Distance moved per game tick, to start with |
-| `timeToLive` | number | `0` | Seconds after the level starts until it disappears; 0 means it never does. If the ship captures it, it then lasts for ever. |
+| `timeToLive` | number | `0` | Seconds after it starts moving until it disappears (and if it started stationary, respawns); 0 means it never does. If the ship captures it, it then lasts for ever. |
 
 ## Ejector
 
@@ -231,6 +254,7 @@ because level_designer draws items the same way.
 | Item | Colour (RGB) | Default thickness |
 |---|---|---|
 | Walls | 255, 0, 0 | 2 |
+| Soft walls | 255, 0, 0, "padded" with a core line along them in 60, 0, 0, 0.45 of the line's thickness (drawn after all the lines, so the cores join up where lines meet) | 2 |
 | Breakables | 255, 150, 50 | 6 |
 | Decorations | 0, 90, 0 (slightly lighter than amaze's background grid, which is 0, 32, 0); level_designer, whose grid is brighter (0, 100, 0), draws them in 0, 170, 0 | 2 |
 | Special objects | 255, 172, 163 | 6 |
