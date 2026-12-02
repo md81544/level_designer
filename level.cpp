@@ -80,15 +80,9 @@ constexpr double GRID_SPACING = 50.0;
 constexpr double DEFAULT_PATH_SPEED = 0.5;
 // Brighter than in amaze (see LEVEL_FORMAT.md), to show up against our brighter grid
 const QColor DECORATION_COLOUR { 0, 170, 0 };
-// Soft walls are drawn as in amaze (see LEVEL_FORMAT.md): a line in the walls'
-// colour, padded with a dark core along it. Other lines are drawn one pixel
-// wide whatever their thickness, so soft walls are drawn a fixed width too,
-// wide enough for the core to show, with the core the same proportion of it
-// as in amaze.
+// As in amaze (see LEVEL_FORMAT.md)
 const QColor WALL_COLOUR { 255, 0, 0 };
-const QColor SOFT_WALL_CORE_COLOUR { 60, 0, 0 };
-constexpr double SOFT_WALL_PIXELS = 3.0;
-constexpr double SOFT_WALL_CORE_PROPORTION = 0.45;
+const QColor SOFT_WALL_COLOUR { 160, 90, 255 };
 const QColor SPECIAL_OBJECT_GHOST_COLOUR { 255, 172, 163, 80 };
 // Special objects which ricochet (e.g. rocks), as in amaze (see LEVEL_FORMAT.md)
 const QColor RICOCHET_COLOUR { 200, 170, 120 };
@@ -181,7 +175,10 @@ void Level::load(const std::string& filename)
         addLines(polyline, { 0, 0, 0, 0, 255, 0, 0 }, m_lines);
     }
     for (const auto& polyline : data.softWalls) {
-        Line line { 0, 0, 0, 0, 255, 0, 0 };
+        Line line { 0, 0, 0, 0 };
+        line.r = SOFT_WALL_COLOUR.red();
+        line.g = SOFT_WALL_COLOUR.green();
+        line.b = SOFT_WALL_COLOUR.blue();
         line.soft = true;
         addLines(polyline, line, m_lines);
     }
@@ -410,13 +407,6 @@ void Level::drawEdits(QPainter& painter) const
         }
         ++idx;
     }
-    // Soft walls' cores go on top of all the lines, so they join up where soft
-    // walls meet rather than being cut by the end of the next one
-    for (const auto& l : m_lines) {
-        if (!l.inactive && l.soft) {
-            drawSoftWallCore(painter, l);
-        }
-    }
     if (m_currentNearestSnapPoint.has_value()) {
         const auto [x, y] = m_currentNearestSnapPoint.value();
         painter.setPen(Qt::NoPen);
@@ -425,9 +415,6 @@ void Level::drawEdits(QPainter& painter) const
     }
     if (m_currentInsertionLine.inactive == false) {
         drawLine(painter, m_currentInsertionLine);
-        if (m_currentInsertionLine.soft) {
-            drawSoftWallCore(painter, m_currentInsertionLine);
-        }
     }
     idx = 0;
     for (const auto& m : m_specialObjects) {
@@ -624,20 +611,7 @@ void Level::drawRoundedRect(QPainter& painter, float x, float y, float w, float 
 void Level::drawLine(QPainter& painter, const Line& l, std::optional<std::size_t> idx) const
 {
     const bool highlighted = idx.has_value() && m_highlightedLineIndices.contains(*idx);
-    QPen pen = hairline(highlighted ? QColor(Qt::white) : QColor(l.r, l.g, l.b));
-    if (l.soft) {
-        pen.setWidthF(SOFT_WALL_PIXELS);
-    }
-    painter.setPen(pen);
-    painter.drawLine(QPointF(l.x0, l.y0), QPointF(l.x1, l.y1));
-}
-
-void Level::drawSoftWallCore(QPainter& painter, const Line& l) const
-{
-    QPen pen = hairline(SOFT_WALL_CORE_COLOUR);
-    pen.setWidthF(SOFT_WALL_PIXELS * SOFT_WALL_CORE_PROPORTION);
-    pen.setCapStyle(Qt::RoundCap);
-    painter.setPen(pen);
+    painter.setPen(hairline(highlighted ? QColor(Qt::white) : QColor(l.r, l.g, l.b)));
     painter.drawLine(QPointF(l.x0, l.y0), QPointF(l.x1, l.y1));
 }
 
@@ -1691,9 +1665,9 @@ void Level::convertSelectionToSoftWalls()
     checkpoint();
     for (std::size_t i : m_highlightedLineIndices) {
         Line& l = m_lines[i];
-        l.r = WALL_COLOUR.red();
-        l.g = WALL_COLOUR.green();
-        l.b = WALL_COLOUR.blue();
+        l.r = SOFT_WALL_COLOUR.red();
+        l.g = SOFT_WALL_COLOUR.green();
+        l.b = SOFT_WALL_COLOUR.blue();
         l.breakable = false;
         l.breakableGroup = 0;
         l.decoration = false;
@@ -2254,12 +2228,14 @@ void Level::changeMode(Mode mode)
     m_currentInsertionLine.inactive = true;
     m_currentNearestSnapPoint = std::nullopt;
     m_currentMode = mode;
-    // So the line being drawn looks like what it will be
-    m_currentInsertionLine.soft = m_currentMode == Mode::SOFT_WALL;
-    if (m_currentMode == Mode::LINE || m_currentMode == Mode::SOFT_WALL) {
+    if (m_currentMode == Mode::LINE) {
         m_currentInsertionLine.r = WALL_COLOUR.red();
         m_currentInsertionLine.g = WALL_COLOUR.green();
         m_currentInsertionLine.b = WALL_COLOUR.blue();
+    } else if (m_currentMode == Mode::SOFT_WALL) {
+        m_currentInsertionLine.r = SOFT_WALL_COLOUR.red();
+        m_currentInsertionLine.g = SOFT_WALL_COLOUR.green();
+        m_currentInsertionLine.b = SOFT_WALL_COLOUR.blue();
     } else if (m_currentMode == Mode::BREAKABLE) {
         m_currentInsertionLine.r = 255;
         m_currentInsertionLine.g = 150;

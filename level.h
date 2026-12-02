@@ -57,7 +57,7 @@ struct Line {
     unsigned breakableGroup { 0 };
     bool decoration { false }; // drawn, but not collided with
     // A soft wall: a wall which only damages the ship when hit fast (see
-    // LEVEL_FORMAT.md). Coloured as a wall, but drawn padded.
+    // LEVEL_FORMAT.md).
     bool soft { false };
 };
 
@@ -305,8 +305,6 @@ private:
         QPainter& painter,
         const Line& line,
         std::optional<std::size_t> idx = std::nullopt) const;
-    // The core along a soft wall, drawn after its line (see drawLine())
-    void drawSoftWallCore(QPainter& painter, const Line& line) const;
     void drawGridLines(QPainter& painter) const;
     void drawEdits(QPainter& painter) const;
     void drawObjects(QPainter& painter) const;
