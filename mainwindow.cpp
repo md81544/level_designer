@@ -1046,14 +1046,22 @@ void MainWindow::editSpecialObject(SpecialField focusField)
     auto* ejectTimeToLive = spinBox(&SpecialProperties::ejectTimeToLive, 0, 3600);
     ejectTimeToLive->setZeroText("For ever");
     auto* ejectTimeToLiveNote = timeToLiveNote();
+    // A reminder that the game only lets a ricochet break breakables if it's
+    // going at least as fast as the ship fires (amaze's
+    // RICOCHET_BREAK_MIN_SPEED, just under its FIRE_SPEED of 2)
+    auto* ejectSpeedNote = new QLabel(
+        "Ricochets slower than 2 per tick don't break breakable walls.", &dialog);
+    ejectSpeedNote->setEnabled(false); // greyed out, to read as a note
     const auto ejectRows = { static_cast<QWidget*>(ejectAngle),
                              static_cast<QWidget*>(ejectSpeed),
+                             static_cast<QWidget*>(ejectSpeedNote),
                              static_cast<QWidget*>(ejectPeriod),
                              static_cast<QWidget*>(ejectTimeToLive),
                              static_cast<QWidget*>(ejectTimeToLiveNote) };
     form->addRow("", ejects);
     form->addRow("Ejects towards (degrees anticlockwise, 0 = up):", ejectAngle);
     form->addRow("Ejection speed (per tick):", ejectSpeed);
+    form->addRow("", ejectSpeedNote);
     form->addRow("Seconds between ejections:", ejectPeriod);
     form->addRow("Ejected ricochets' time to live (seconds):", ejectTimeToLive);
     form->addRow("", ejectTimeToLiveNote);
