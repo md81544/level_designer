@@ -1,6 +1,7 @@
 #include "mainwindow.h"
 #include "levelwidget.h"
 #include "log.h"
+#include "ricochettracer.h"
 
 #include <QAction>
 #include <QActionGroup>
@@ -23,6 +24,7 @@
 #include <QMessageBox>
 #include <QSettings>
 #include <QStatusBar>
+#include <QTimer>
 
 #include <algorithm>
 #include <array>
@@ -37,6 +39,13 @@ constexpr const char* WINDOW_GEOMETRY = "window/geometry";
 constexpr const char* LAST_DIRECTORY = "files/lastDirectory";
 constexpr const char* RECENT_FILES = "files/recent";
 constexpr qsizetype MAX_RECENT_FILES = 10;
+constexpr const char* AMAZE_PATH = "trace/amazePath";
+constexpr const char* SHOW_RICOCHET_PATHS = "trace/showRicochetPaths";
+// How long the level is traced for, in seconds of play
+constexpr double TRACE_SECONDS = 60.0;
+// After a change to the level, it's traced once there's been no change for
+// this long, so dragging something doesn't trace it at every step
+constexpr int TRACE_DELAY_MS = 200;
 
 #ifdef Q_OS_MACOS
 constexpr const char* CMD = "Cmd";
@@ -359,9 +368,20 @@ MainWindow::MainWindow(int defaultWidth, int defaultHeight, const QString& fontF
     m_positionLabel = new QLabel(this);
     m_positionLabel->setMinimumWidth(
         m_positionLabel->fontMetrics().horizontalAdvance("0000, 0000"));
+    m_traceLabel = new QLabel(this);
+    m_traceLabel->hide();
+    statusBar()->addPermanentWidget(m_traceLabel);
     statusBar()->addPermanentWidget(m_modeLabel);
     statusBar()->addPermanentWidget(m_snapLabel);
     statusBar()->addPermanentWidget(m_positionLabel);
+
+    m_tracer = std::make_unique<RicochetTracer>(
+        [this](const RicochetTrace& trace) { traced(trace); },
+        [this](const QString& message) { traceFailed(message); });
+    m_traceTimer = new QTimer(this);
+    m_traceTimer->setSingleShot(true);
+    m_traceTimer->setInterval(TRACE_DELAY_MS);
+    connect(m_traceTimer, &QTimer::timeout, this, [this] { traceIfChanged(); });
 
     createMenus();
 
@@ -369,8 +389,17 @@ MainWindow::MainWindow(int defaultWidth, int defaultHeight, const QString& fontF
     if (!restoreGeometry(settings.value(WINDOW_GEOMETRY).toByteArray())) {
         resize(defaultWidth, defaultHeight);
     }
+    // Showing ricochets' paths, as when last run, if amaze is still there
+    const QString amaze = settings.value(AMAZE_PATH).toString();
+    if (settings.value(SHOW_RICOCHET_PATHS, false).toBool() && !amaze.isEmpty()
+        && QFileInfo(RicochetTracer::amazeExecutable(amaze)).isExecutable()) {
+        m_showRicochetPathsAction->setChecked(true);
+        setShowRicochetPaths(true);
+    }
     updateUi();
 }
+
+MainWindow::~MainWindow() = default;
 
 void MainWindow::createMenus()
 {
@@ -541,6 +570,12 @@ void MainWindow::createMenus()
     add(viewMenu, "Zoom &Out", { QKeySequence::ZoomOut, QKeySequence(Qt::Key_Minus) }, [this] {
         m_canvas->zoomOut();
     });
+    viewMenu->addSeparator();
+    m_showRicochetPathsAction = add(viewMenu, "Show Ricochet &Paths", { QKeySequence(Qt::Key_P) }, [this] {
+        setShowRicochetPaths(m_showRicochetPathsAction->isChecked());
+    });
+    m_showRicochetPathsAction->setCheckable(true);
+    add(viewMenu, "&Locate amaze...", {}, [this] { locateAmaze(); });
     editMenu->addSeparator();
     QMenu* snapMenu = editMenu->addMenu("S&nap To");
     auto* snapGroup = new QActionGroup(this);
@@ -601,6 +636,11 @@ void MainWindow::updateUi()
     m_makeSoftWallsAction->setEnabled(m_level.canConvertSelectionToSoftWalls());
     m_specialPropertiesAction->setEnabled(!m_level.selectedSpecialObjects().empty());
     m_shipAngleAction->setEnabled(m_level.shipRotation().has_value());
+
+    // (Traced once the changes stop)
+    if (m_showRicochetPathsAction->isChecked() && m_level.toJson() != m_tracedJson) {
+        m_traceTimer->start();
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1102,6 +1142,94 @@ void MainWindow::editSpecialObject(SpecialField focusField)
     }
 }
 
+void MainWindow::setShowRicochetPaths(bool show)
+{
+    QSettings settings;
+    if (show) {
+        const QString amaze = settings.value(AMAZE_PATH).toString();
+        if (amaze.isEmpty() || !QFileInfo(RicochetTracer::amazeExecutable(amaze)).isExecutable()) {
+            if (!locateAmaze()) {
+                m_showRicochetPathsAction->setChecked(false);
+                return;
+            }
+        } else {
+            m_tracer->setAmazePath(amaze);
+        }
+        m_traceLabel->show();
+        m_tracedJson.clear();
+        traceIfChanged();
+    } else {
+        m_traceTimer->stop();
+        m_tracer->stop();
+        m_tracedJson.clear();
+        m_ricochetTrace.reset();
+        m_canvas->setRicochetTrace(nullptr);
+        m_traceLabel->hide();
+    }
+    settings.setValue(SHOW_RICOCHET_PATHS, show);
+}
+
+bool MainWindow::locateAmaze()
+{
+    QSettings settings;
+    const QString previous = settings.value(AMAZE_PATH).toString();
+    const QString path = QFileDialog::getOpenFileName(
+        this,
+        "Locate amaze, to Trace Ricochets' Paths",
+        previous.isEmpty() ? QDir::homePath() : QFileInfo(previous).absolutePath());
+    if (path.isEmpty()) {
+        return false;
+    }
+    if (!QFileInfo(RicochetTracer::amazeExecutable(path)).isExecutable()) {
+        QMessageBox::warning(
+            this, "Locate amaze", path + " isn't a program (choose amaze, or amaze.app)");
+        return false;
+    }
+    settings.setValue(AMAZE_PATH, path);
+    m_tracer->setAmazePath(path);
+    if (m_showRicochetPathsAction->isChecked()) {
+        m_tracedJson.clear();
+        traceIfChanged();
+    }
+    return true;
+}
+
+void MainWindow::traceIfChanged()
+{
+    if (!m_showRicochetPathsAction->isChecked()) {
+        return;
+    }
+    std::string json = m_level.toJson();
+    if (json == m_tracedJson) {
+        return;
+    }
+    m_tracedJson = std::move(json);
+    m_traceLabel->setText("Ricochet paths: tracing...");
+    m_traceLabel->setToolTip({});
+    m_tracer->trace(m_tracedJson, TRACE_SECONDS);
+}
+
+void MainWindow::traced(const RicochetTrace& trace)
+{
+    m_ricochetTrace = trace;
+    m_canvas->setRicochetTrace(&*m_ricochetTrace);
+    m_traceLabel->setText(QString("Ricochet paths: %1s").arg(TRACE_SECONDS));
+    m_traceLabel->setToolTip(
+        QString("Where the ricochets go in the first %1 seconds, as traced by amaze (without the "
+                "ship). Dots are a second apart; crosses are where they implode, after how long.")
+            .arg(TRACE_SECONDS));
+}
+
+void MainWindow::traceFailed(const QString& message)
+{
+    // Rather than show paths which are out of date
+    m_ricochetTrace.reset();
+    m_canvas->setRicochetTrace(nullptr);
+    m_traceLabel->setText("Ricochet paths: failed (see tooltip)");
+    m_traceLabel->setToolTip(message);
+    statusBar()->showMessage(message, 10000);
+}
+
 void MainWindow::showHelp()
 {
     QMessageBox::information(
@@ -1149,6 +1277,11 @@ void MainWindow::showHelp()
             "if you change them</li>"
             "<li><b>Esc</b>: clear the selection</li>"
             "</ul>"
+            "<p><b>View &gt; Show Ricochet Paths</b> (<b>P</b>) shows where ricochets go in the "
+            "first minute of play, as amaze traces them (without the ship): dots are a second "
+            "apart, and a cross is where one implodes, labelled with how long it took (orange "
+            "where it breaks a breakable or destroys an ejector). Select a ricochet or ejector "
+            "to make its paths stand out.</p>"
             "<p>Other keyboard shortcuts are shown in the menus.</p>")
             .arg(CMD, ALT));
 }

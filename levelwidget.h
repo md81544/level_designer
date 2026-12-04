@@ -33,6 +33,7 @@ class QAction;
 namespace mgo {
 
 class Level;
+struct RicochetTrace;
 
 class LevelWidget final : public QAbstractScrollArea {
 public:
@@ -48,6 +49,10 @@ public:
 
     // Actions added to the end of the context menu (e.g. operations on the selection)
     void setContextMenuActions(QList<QAction*> actions);
+
+    // Ricochets' paths to draw over the level (see ricochettrace.h), or null
+    // for none. The trace must last until it's replaced.
+    void setRicochetTrace(const RicochetTrace* trace);
 
     // Sets the cursor for the current mode and mouse position, e.g. after a mode change
     void refreshCursor();
@@ -95,6 +100,7 @@ private:
     void showContextMenu(QPointF viewportPos);
 
     Level& m_level;
+    const RicochetTrace* m_ricochetTrace { nullptr };
     std::function<void()> m_changedCallback;
     std::function<void()> m_specialObjectDoubleClickedCallback;
     std::function<void()> m_shipDoubleClickedCallback;

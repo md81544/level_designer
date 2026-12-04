@@ -234,6 +234,39 @@ void Level::load(const std::string& filename)
 
 void Level::save(const std::string& filename)
 {
+    levelformat::write(filename, levelData());
+    m_fileName = filename;
+    m_savedStateId = m_stateId;
+}
+
+std::string Level::toJson() const
+{
+    return levelformat::toJson(levelData());
+}
+
+std::vector<std::vector<QLineF>> Level::breakableLines() const
+{
+    // (As levelData() groups them)
+    std::map<unsigned, std::vector<QLineF>> groups;
+    for (const auto& l : m_lines) {
+        if (!l.inactive && l.breakable) {
+            groups[l.breakableGroup].emplace_back(l.x0, l.y0, l.x1, l.y1);
+        }
+    }
+    std::vector<std::vector<QLineF>> result;
+    for (auto& [group, lines] : groups) {
+        result.push_back(std::move(lines));
+    }
+    return result;
+}
+
+const std::set<std::size_t>& Level::selectedSpecialObjectIndices() const
+{
+    return m_selectedSpecialObjects;
+}
+
+levelformat::LevelData Level::levelData() const
+{
     auto segment = [](const Line& l) {
         return levelformat::Segment { { static_cast<double>(l.x0), static_cast<double>(l.y0) },
                                       { static_cast<double>(l.x1), static_cast<double>(l.y1) },
@@ -326,9 +359,7 @@ void Level::save(const std::string& filename)
     if (!m_currentSpecialObject.lines.empty()) {
         addSpecialObject(m_currentSpecialObject);
     }
-    levelformat::write(filename, data);
-    m_fileName = filename;
-    m_savedStateId = m_stateId;
+    return data;
 }
 
 const std::string& Level::fileName() const

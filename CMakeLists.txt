@@ -18,6 +18,8 @@ add_executable(${APP_NAME}
     levelwidget.cpp
     main.cpp
     mainwindow.cpp
+    ricochettrace.cpp
+    ricochettracer.cpp
     utils.cpp
 )
 
@@ -122,8 +124,11 @@ if(Catch2_FOUND)
     add_executable(${APP_NAME}_tests
         tests/levelformat_tests.cpp
         tests/level_tests.cpp
+        tests/ricochettrace_tests.cpp
         level.cpp
         levelformat.cpp
+        ricochettrace.cpp
+        ricochettracer.cpp
         utils.cpp
     )
     target_include_directories(${APP_NAME}_tests PRIVATE ${CMAKE_SOURCE_DIR})
@@ -131,6 +136,8 @@ if(Catch2_FOUND)
         SOURCE_DIR="${CMAKE_SOURCE_DIR}"
         # amaze's levels, if amaze is alongside (tests using them are skipped otherwise)
         AMAZE_DATA_DIR="${CMAKE_SOURCE_DIR}/../amaze/data"
+        # amaze itself, for tracing levels (likewise)
+        AMAZE_APP="${CMAKE_SOURCE_DIR}/../amaze/amaze.app"
     )
     # Tests use brief initialisers, relying on fields' defaults
     target_compile_options(${APP_NAME}_tests PRIVATE

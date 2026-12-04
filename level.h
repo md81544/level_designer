@@ -1,5 +1,7 @@
 #pragma once
 
+#include "levelformat.h"
+
 #include <QLineF>
 #include <QPointF>
 #include <QRectF>
@@ -134,6 +136,15 @@ public:
     // Saves to the given file (in JSON), which becomes the level's file name.
     // Throws on failure.
     void save(const std::string& filename);
+    // The level as it would be saved (including any special object being
+    // drawn), e.g. for amaze to trace (see RicochetTracer). Its special
+    // objects are in the same order as here, so have the same indices, and
+    // its breakables are the breakable lines grouped as breakableLines() gives.
+    levelformat::LevelData levelData() const;
+    std::string toJson() const;
+    // The lines of each breakable (each group of breakable lines which break
+    // together), in the order levelData() gives them
+    std::vector<std::vector<QLineF>> breakableLines() const;
     const std::string& fileName() const;
     const std::string& description() const;
     void setDescription(const std::string& description);
@@ -267,6 +278,8 @@ public:
     void setSelectedSpecialObjectMotion(const SpecialObject& motion);
     // All the selected special objects, in the order of their indices
     std::vector<SpecialObject> selectedSpecialObjects() const;
+    // Their indices, as levelData() gives them
+    const std::set<std::size_t>& selectedSpecialObjectIndices() const;
     // Sets the selected special objects' motion (not their lines) from the
     // supplied objects, one for each selected object in the order returned
     // by selectedSpecialObjects(). This is one undo step.

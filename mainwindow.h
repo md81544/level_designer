@@ -4,22 +4,29 @@
 // plus file handling (new / open / save) and the dialogs.
 
 #include "level.h"
+#include "ricochettrace.h"
 
 #include <QMainWindow>
 
 #include <map>
+#include <memory>
+#include <optional>
+#include <string>
 
 class QAction;
 class QLabel;
 class QMenu;
+class QTimer;
 
 namespace mgo {
 
 class LevelWidget;
+class RicochetTracer;
 
 class MainWindow final : public QMainWindow {
 public:
     MainWindow(int defaultWidth, int defaultHeight, const QString& fontFamily);
+    ~MainWindow() override;
 
     // Loads a level file, replacing the current level. If the file doesn't
     // exist, it will be created on save. Returns false (having told the user)
@@ -67,6 +74,17 @@ private:
     void editShipAngle();
     void showHelp();
 
+    // Showing ricochets' paths, as traced by amaze (see RicochetTracer). The
+    // level is traced again shortly after each change to it.
+    void setShowRicochetPaths(bool show);
+    // Asks the user where amaze is; returns false if they cancelled
+    bool locateAmaze();
+    // Traces the level if it has changed since it was last traced (or is
+    // being traced)
+    void traceIfChanged();
+    void traced(const RicochetTrace& trace);
+    void traceFailed(const QString& message);
+
     Level m_level;
     LevelWidget* m_canvas;
     QLabel* m_modeLabel;
@@ -86,6 +104,13 @@ private:
     QAction* m_makeSoftWallsAction { nullptr };
     QAction* m_specialPropertiesAction { nullptr };
     QAction* m_shipAngleAction { nullptr };
+
+    std::unique_ptr<RicochetTracer> m_tracer;
+    QAction* m_showRicochetPathsAction { nullptr };
+    QLabel* m_traceLabel { nullptr };
+    QTimer* m_traceTimer { nullptr }; // so editing doesn't trace at every step
+    std::string m_tracedJson; // the level as last traced (or being traced)
+    std::optional<RicochetTrace> m_ricochetTrace;
 };
 
 } // namespace mgo

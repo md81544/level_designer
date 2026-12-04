@@ -1,5 +1,6 @@
 #include "levelwidget.h"
 #include "level.h"
+#include "ricochettrace.h"
 
 #include <QAction>
 #include <QCursor>
@@ -272,6 +273,12 @@ bool LevelWidget::viewportEvent(QEvent* event)
     return QAbstractScrollArea::viewportEvent(event);
 }
 
+void LevelWidget::setRicochetTrace(const RicochetTrace* trace)
+{
+    m_ricochetTrace = trace;
+    viewport()->update();
+}
+
 void LevelWidget::paintEvent(QPaintEvent*)
 {
     QPainter painter(viewport());
@@ -279,11 +286,20 @@ void LevelWidget::paintEvent(QPaintEvent*)
     painter.translate(viewportCentre());
     painter.scale(1.0 / m_zoom, 1.0 / m_zoom);
     painter.translate(-m_centre);
+    const QTransform workspaceToViewport = painter.transform();
     m_level.draw(painter);
 
     // Selection box, rotation handle etc are drawn in viewport coordinates,
     // so they're the same size whatever the zoom
     painter.resetTransform();
+    if (m_ricochetTrace) {
+        drawRicochetTrace(
+            painter,
+            *m_ricochetTrace,
+            workspaceToViewport,
+            m_level.selectedSpecialObjectIndices(),
+            m_level.breakableLines());
+    }
     painter.setRenderHint(QPainter::Antialiasing);
     QPen dashed(SELECTION_BOX_COLOUR, 1.0, Qt::DashLine);
     if (m_level.mode() == Mode::EDIT && m_drag != Drag::Rotate && m_drag != Drag::Move) {

@@ -18,11 +18,13 @@ When drawing lines, click to place each point and keep clicking to keep making l
 
 The mouse wheel or trackpad scrolls (Shift + wheel scrolls sideways), Ctrl/Cmd + wheel or a trackpad pinch zooms, and Shift + mouse move also scrolls the view. Keyboard shortcuts are shown in the menus, and **Help > Mouse and Keyboard** summarises the rest.
 
+**View > Show Ricochet Paths** (P) shows where the level's ricochets go in the first 60 seconds of play, so you can see whether a ricochet reaches a breakable, or where it implodes, without playing the level. amaze itself works this out (see "Tracing a level" in amaze's README), so it's just as in the game, except that the ship is left out, as where it goes is up to the player. The first time, it asks where amaze is (choose amaze.app, or amaze's program); **View > Locate amaze...** changes that. The paths are traced again whenever the level changes, including while you drag things. Dots along a path are a second apart; a cross is where a ricochet implodes, labelled with how long it took, and orange where it breaks a breakable (which is highlighted too) or destroys an ejector. Ricochets which ejectors eject are fainter. Selecting a ricochet or ejector makes its paths stand out.
+
 Levels are saved in the JSON format described in [LEVEL_FORMAT.md](LEVEL_FORMAT.md). Levels in the old line-based format can still be opened, and are saved in the new format.
 
 ### Requirements
 
-A C++23 compiler, CMake and Qt 6.5 or later. For mac, `brew install qt`. Then `make` (debug) or `make release` (which also bundles Qt into the app). If Catch2 is installed (`brew install catch2`), `make test` runs the unit tests; some of these check amaze's levels, if amaze is checked out alongside this repo.
+A C++23 compiler, CMake and Qt 6.5 or later. For mac, `brew install qt`. Then `make` (debug) or `make release` (which also bundles Qt into the app). If Catch2 is installed (`brew install catch2`), `make test` runs the unit tests; some of these check amaze's levels, and trace them with amaze (if it's built), if amaze is checked out alongside this repo.
 
 ### Platforms Supported
 Currently as this is for my own use I've only bothered testing on **MacOS**. I will probably test on Linux and Windows eventually.
