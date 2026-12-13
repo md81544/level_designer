@@ -115,7 +115,7 @@ TEST_CASE("amaze traces amaze's levels as the editor gives them, by the editor's
 {
     const QString app(AMAZE_APP);
     const std::filesystem::path dataDir(AMAZE_DATA_DIR);
-    if (!QFileInfo(RicochetTracer::amazeExecutable(app)).isExecutable()
+    if (!RicochetTracer::isAmazeExecutable(app)
         || !std::filesystem::exists(dataDir)) {
         SKIP("amaze isn't alongside, at " << app.toStdString());
     }
@@ -143,7 +143,7 @@ TEST_CASE("amaze traces amaze's levels as the editor gives them, by the editor's
                 trace = t;
                 loop.quit();
             },
-            [&](const QString& message) {
+            [&](const QString& message, bool) {
                 failure = message;
                 loop.quit();
             });
@@ -172,4 +172,49 @@ TEST_CASE("amaze traces amaze's levels as the editor gives them, by the editor's
         }
     }
     CHECK(ricochets > 0);
+}
+
+TEST_CASE("A tracer given the wrong path for amaze says amaze couldn't be run")
+{
+    // RicochetTracer reports back through the event loop
+    int argc = 1;
+    char name[] = "level_designer_tests";
+    char* argv[] = { name, nullptr };
+    QCoreApplication application(argc, argv);
+
+    QEventLoop loop;
+    bool traced = false;
+    std::optional<bool> couldNotRun;
+    RicochetTracer tracer(
+        [&](const RicochetTrace&) {
+            traced = true;
+            loop.quit();
+        },
+        [&](const QString&, bool notRun) {
+            couldNotRun = notRun;
+            loop.quit();
+        });
+    tracer.setAmazePath("/nonexistent/amaze");
+    tracer.trace(Level().toJson(), 1);
+    if (!couldNotRun && !traced) {
+        loop.exec();
+    }
+    CHECK_FALSE(traced);
+    REQUIRE(couldNotRun.has_value());
+    CHECK(*couldNotRun);
+    CHECK_FALSE(tracer.isRunning());
+}
+
+TEST_CASE("amaze's app bundle gives its executable, however the bundle's path is written")
+{
+    if (!QFileInfo(AMAZE_APP).isDir()) {
+        SKIP("amaze isn't alongside, at " << AMAZE_APP);
+    }
+    const QString app = QDir::cleanPath(AMAZE_APP);
+    const QString inside = app + "/Contents/MacOS/" + QFileInfo(app).completeBaseName();
+    CHECK(RicochetTracer::amazeExecutable(app) == inside);
+    CHECK(RicochetTracer::amazeExecutable(app + "/") == inside);
+    CHECK(RicochetTracer::isAmazeExecutable(app + "/"));
+    // A folder isn't a program, even though it's "executable"
+    CHECK_FALSE(RicochetTracer::isAmazeExecutable(QFileInfo(app).absolutePath()));
 }

@@ -377,7 +377,7 @@ MainWindow::MainWindow(int defaultWidth, int defaultHeight, const QString& fontF
 
     m_tracer = std::make_unique<RicochetTracer>(
         [this](const RicochetTrace& trace) { traced(trace); },
-        [this](const QString& message) { traceFailed(message); });
+        [this](const QString& message, bool couldNotRun) { traceFailed(message, couldNotRun); });
     m_traceTimer = new QTimer(this);
     m_traceTimer->setSingleShot(true);
     m_traceTimer->setInterval(TRACE_DELAY_MS);
@@ -392,7 +392,7 @@ MainWindow::MainWindow(int defaultWidth, int defaultHeight, const QString& fontF
     // Showing ricochets' paths, as when last run, if amaze is still there
     const QString amaze = settings.value(AMAZE_PATH).toString();
     if (settings.value(SHOW_RICOCHET_PATHS, false).toBool() && !amaze.isEmpty()
-        && QFileInfo(RicochetTracer::amazeExecutable(amaze)).isExecutable()) {
+        && RicochetTracer::isAmazeExecutable(amaze)) {
         m_showRicochetPathsAction->setChecked(true);
         setShowRicochetPaths(true);
     }
@@ -1155,7 +1155,7 @@ void MainWindow::setShowRicochetPaths(bool show)
     QSettings settings;
     if (show) {
         const QString amaze = settings.value(AMAZE_PATH).toString();
-        if (amaze.isEmpty() || !QFileInfo(RicochetTracer::amazeExecutable(amaze)).isExecutable()) {
+        if (amaze.isEmpty() || !RicochetTracer::isAmazeExecutable(amaze)) {
             if (!locateAmaze()) {
                 m_showRicochetPathsAction->setChecked(false);
                 return;
@@ -1177,21 +1177,27 @@ void MainWindow::setShowRicochetPaths(bool show)
     settings.setValue(SHOW_RICOCHET_PATHS, show);
 }
 
-bool MainWindow::locateAmaze()
+bool MainWindow::locateAmaze(const QString& why)
 {
-    QSettings settings;
-    const QString previous = settings.value(AMAZE_PATH).toString();
-    const QString path = QFileDialog::getOpenFileName(
-        this,
-        "Locate amaze, to Trace Ricochets' Paths",
-        previous.isEmpty() ? QDir::homePath() : QFileInfo(previous).absolutePath());
-    if (path.isEmpty()) {
-        return false;
+    if (!why.isEmpty()) {
+        QMessageBox::warning(this, "Locate amaze", why + "\n\nPlease choose amaze, or amaze.app.");
     }
-    if (!QFileInfo(RicochetTracer::amazeExecutable(path)).isExecutable()) {
+    QSettings settings;
+    QString path = settings.value(AMAZE_PATH).toString();
+    // Until they choose a program, or cancel
+    while (true) {
+        path = QFileDialog::getOpenFileName(
+            this,
+            "Locate amaze, to Trace Ricochets' Paths",
+            path.isEmpty() ? QDir::homePath() : QFileInfo(path).absolutePath());
+        if (path.isEmpty()) {
+            return false;
+        }
+        if (RicochetTracer::isAmazeExecutable(path)) {
+            break;
+        }
         QMessageBox::warning(
             this, "Locate amaze", path + " isn't a program (choose amaze, or amaze.app)");
-        return false;
     }
     settings.setValue(AMAZE_PATH, path);
     m_tracer->setAmazePath(path);
@@ -1228,7 +1234,7 @@ void MainWindow::traced(const RicochetTrace& trace)
             .arg(TRACE_SECONDS));
 }
 
-void MainWindow::traceFailed(const QString& message)
+void MainWindow::traceFailed(const QString& message, bool couldNotRun)
 {
     // Rather than show paths which are out of date
     m_ricochetTrace.reset();
@@ -1236,6 +1242,20 @@ void MainWindow::traceFailed(const QString& message)
     m_traceLabel->setText("Ricochet paths: failed (see tooltip)");
     m_traceLabel->setToolTip(message);
     statusBar()->showMessage(message, 10000);
+    if (!couldNotRun || m_relocatingAmaze) {
+        return;
+    }
+    // amaze's path is probably wrong, so ask for it again. (Not from here, as
+    // this may be called while the tracer is starting amaze, and locating it
+    // traces again.)
+    m_relocatingAmaze = true;
+    QTimer::singleShot(0, this, [this, message] {
+        if (m_showRicochetPathsAction->isChecked() && !locateAmaze(message)) {
+            m_showRicochetPathsAction->setChecked(false);
+            setShowRicochetPaths(false);
+        }
+        m_relocatingAmaze = false;
+    });
 }
 
 void MainWindow::showHelp()

@@ -77,13 +77,14 @@ private:
     // Showing ricochets' paths, as traced by amaze (see RicochetTracer). The
     // level is traced again shortly after each change to it.
     void setShowRicochetPaths(bool show);
-    // Asks the user where amaze is; returns false if they cancelled
-    bool locateAmaze();
+    // Asks the user where amaze is (first saying why, if given a reason);
+    // returns false if they cancelled
+    bool locateAmaze(const QString& why = {});
     // Traces the level if it has changed since it was last traced (or is
     // being traced)
     void traceIfChanged();
     void traced(const RicochetTrace& trace);
-    void traceFailed(const QString& message);
+    void traceFailed(const QString& message, bool couldNotRun);
 
     Level m_level;
     LevelWidget* m_canvas;
@@ -111,6 +112,7 @@ private:
     QTimer* m_traceTimer { nullptr }; // so editing doesn't trace at every step
     std::string m_tracedJson; // the level as last traced (or being traced)
     std::optional<RicochetTrace> m_ricochetTrace;
+    bool m_relocatingAmaze { false }; // asking where amaze is, as it couldn't be run
 };
 
 } // namespace mgo

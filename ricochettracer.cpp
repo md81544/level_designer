@@ -12,7 +12,7 @@ namespace mgo {
 
 RicochetTracer::RicochetTracer(
     std::function<void(const RicochetTrace&)> onTraced,
-    std::function<void(const QString&)> onFailed)
+    std::function<void(const QString&, bool)> onFailed)
     : m_onTraced(std::move(onTraced))
     , m_onFailed(std::move(onFailed))
 {
@@ -30,19 +30,26 @@ void RicochetTracer::setAmazePath(const QString& path)
 
 QString RicochetTracer::amazeExecutable(const QString& path)
 {
-    // An app bundle's executable is Contents/MacOS/<name>
-    const QFileInfo info(path);
+    // An app bundle's executable is Contents/MacOS/<name>. (Cleaned, as a file
+    // dialog may give a bundle as "amaze.app/", which has no suffix.)
+    const QFileInfo info(QDir::cleanPath(path));
     if (info.isDir() && info.suffix() == "app") {
         return QDir(info.absoluteFilePath()).filePath("Contents/MacOS/" + info.completeBaseName());
     }
     return path;
 }
 
+bool RicochetTracer::isAmazeExecutable(const QString& path)
+{
+    const QFileInfo info(amazeExecutable(path));
+    return info.isFile() && info.isExecutable();
+}
+
 void RicochetTracer::trace(const std::string& levelJson, double seconds)
 {
     stop();
     if (!m_dir.isValid()) {
-        m_onFailed("Couldn't make a temporary folder for the level to trace");
+        m_onFailed("Couldn't make a temporary folder for the level to trace", false);
         return;
     }
     const QString levelFile = m_dir.filePath("trace.lvl");
@@ -50,7 +57,7 @@ void RicochetTracer::trace(const std::string& levelJson, double seconds)
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)
         || file.write(QByteArray::fromStdString(levelJson))
             != static_cast<qint64>(levelJson.size())) {
-        m_onFailed("Couldn't write the level to trace to " + levelFile);
+        m_onFailed("Couldn't write the level to trace to " + levelFile, false);
         return;
     }
     file.close();
@@ -67,7 +74,13 @@ void RicochetTracer::trace(const std::string& levelJson, double seconds)
     QObject::connect(process, &QProcess::errorOccurred, process, [this](QProcess::ProcessError error) {
         // (Otherwise finished() reports it)
         if (error == QProcess::FailedToStart) {
-            m_onFailed("Couldn't run amaze (" + m_amaze + ")");
+            const QString message = "Couldn't run amaze (" + m_amaze + ")";
+            Log::warn("{}", message.toStdString());
+            // It won't finish, so it's done with (deleted later, as this is
+            // called from one of its signals)
+            m_process->disconnect();
+            m_process.release()->deleteLater();
+            m_onFailed(message, true);
         }
     });
     process->start(
@@ -106,14 +119,14 @@ void RicochetTracer::finished(int exitCode, bool crashed)
             message += ": " + errors;
         }
         Log::warn("{}", message.toStdString());
-        m_onFailed(message);
+        m_onFailed(message, false);
         return;
     }
     try {
         m_onTraced(parseRicochetTrace(output));
     } catch (const std::exception& e) {
         Log::warn("{}", e.what());
-        m_onFailed(QString::fromStdString(e.what()));
+        m_onFailed(QString::fromStdString(e.what()), false);
     }
 }
 
